@@ -2,6 +2,12 @@
 
 const CANVAS_WIDTH = 1000;
 const CANVAS_HEIGHT = 600;
+const STAR_POSITIONS = [
+  [74, 61, 1.4], [151, 108, 1], [224, 52, 1.2], [294, 123, 1.1],
+  [365, 72, 1.5], [433, 45, 0.9], [516, 94, 1.2], [589, 54, 1],
+  [655, 123, 1.3], [731, 57, 0.9], [849, 82, 1.2], [928, 48, 1.1],
+  [937, 155, 0.8], [112, 177, 0.9], [278, 177, 0.8], [812, 169, 1]
+];
 
 // Canvas references are initialized when the page is ready.
 let canvas;
@@ -13,7 +19,8 @@ const gameState = {
   animationFrameId: null,
   elapsedTime: 0,
   frameCount: 0,
-  lastFrameTime: 0
+  lastFrameTime: 0,
+  fogOffset: 0
 };
 
 function initializeGame() {
@@ -50,13 +57,371 @@ function updateGame(timestamp) {
   const deltaTime = timestamp - gameState.lastFrameTime;
 
   gameState.elapsedTime += deltaTime;
+  gameState.fogOffset = (gameState.elapsedTime * 0.008) % 1200;
   gameState.frameCount += 1;
   gameState.lastFrameTime = timestamp;
 }
 
 function renderGame() {
-  // Clearing reveals the CSS-drawn garden backdrop behind the canvas.
   context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  drawNightSky();
+  drawDistantMountains();
+  drawImperialPavilion();
+  drawGardenSilhouettes();
+  drawReflectingPool();
+  drawStoneTerrace();
+  drawFog();
+  drawGardenLanterns();
+  drawForegroundPlants();
+}
+
+function drawNightSky() {
+  const skyGradient = context.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+  skyGradient.addColorStop(0, "#101c2a");
+  skyGradient.addColorStop(0.52, "#1c3032");
+  skyGradient.addColorStop(1, "#344034");
+  context.fillStyle = skyGradient;
+  context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  const horizonGlow = context.createRadialGradient(520, 325, 10, 520, 325, 430);
+  horizonGlow.addColorStop(0, "rgba(172, 157, 105, 0.18)");
+  horizonGlow.addColorStop(1, "rgba(172, 157, 105, 0)");
+  context.fillStyle = horizonGlow;
+  context.fillRect(0, 0, CANVAS_WIDTH, 500);
+
+  STAR_POSITIONS.forEach(function (star, index) {
+    const twinkle = 0.55 + Math.sin(gameState.elapsedTime * 0.001 + index) * 0.2;
+    context.globalAlpha = twinkle;
+    context.fillStyle = "#e9e2c2";
+    context.beginPath();
+    context.arc(star[0], star[1], star[2], 0, Math.PI * 2);
+    context.fill();
+  });
+  context.globalAlpha = 1;
+
+  const moonGlow = context.createRadialGradient(770, 126, 4, 770, 126, 100);
+  moonGlow.addColorStop(0, "rgba(221, 213, 164, 0.24)");
+  moonGlow.addColorStop(1, "rgba(221, 213, 164, 0)");
+  context.fillStyle = moonGlow;
+  context.fillRect(660, 16, 220, 220);
+
+  context.fillStyle = "#d9d3b1";
+  context.beginPath();
+  context.arc(770, 126, 20, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "rgba(129, 133, 111, 0.24)";
+  context.beginPath();
+  context.arc(763, 119, 4, 0, Math.PI * 2);
+  context.arc(778, 133, 3, 0, Math.PI * 2);
+  context.fill();
+}
+
+function drawDistantMountains() {
+  drawPolygon(
+    [[0, 305], [92, 250], [169, 286], [260, 224], [363, 301], [454, 259],
+      [538, 304], [643, 237], [760, 298], [858, 246], [1000, 309], [1000, 402], [0, 402]],
+    "#203133"
+  );
+  drawPolygon(
+    [[0, 326], [126, 287], [226, 324], [344, 268], [468, 328], [566, 286],
+      [678, 332], [813, 276], [928, 326], [1000, 301], [1000, 412], [0, 412]],
+    "#263832"
+  );
+
+  context.fillStyle = "rgba(193, 184, 137, 0.14)";
+  context.fillRect(0, 335, CANVAS_WIDTH, 2);
+}
+
+function drawImperialPavilion() {
+  // The pavilion sits behind the garden and terrace to establish depth.
+  drawPolygon([[365, 306], [635, 306], [665, 367], [335, 367]], "#27312b");
+  drawPolygon([[382, 282], [618, 282], [618, 349], [382, 349]], "#182728");
+
+  context.fillStyle = "#a18f61";
+  context.globalAlpha = 0.58;
+  context.fillRect(390, 285, 8, 72);
+  context.fillRect(602, 285, 8, 72);
+  context.fillRect(431, 290, 6, 62);
+  context.fillRect(563, 290, 6, 62);
+  context.globalAlpha = 1;
+
+  const doorwayGlow = context.createRadialGradient(500, 324, 4, 500, 324, 100);
+  doorwayGlow.addColorStop(0, "rgba(190, 156, 83, 0.24)");
+  doorwayGlow.addColorStop(1, "rgba(190, 156, 83, 0)");
+  context.fillStyle = doorwayGlow;
+  context.fillRect(400, 278, 200, 105);
+
+  context.fillStyle = "#111d1d";
+  context.beginPath();
+  context.moveTo(468, 352);
+  context.lineTo(468, 326);
+  context.quadraticCurveTo(500, 286, 532, 326);
+  context.lineTo(532, 352);
+  context.closePath();
+  context.fill();
+
+  drawRoof([[326, 285], [365, 259], [500, 248], [635, 259], [674, 285], [646, 281], [500, 270], [354, 281]]);
+  drawRoof([[385, 253], [410, 234], [500, 225], [590, 234], [615, 253], [594, 250], [500, 240], [406, 250]]);
+
+  context.strokeStyle = "rgba(194, 169, 105, 0.62)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(366, 285);
+  context.lineTo(634, 285);
+  context.moveTo(410, 253);
+  context.lineTo(590, 253);
+  context.stroke();
+}
+
+function drawRoof(points) {
+  drawPolygon(points, "#171f20");
+  context.strokeStyle = "rgba(173, 151, 96, 0.72)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(points[0][0], points[0][1]);
+  for (let index = 1; index < points.length; index += 1) {
+    context.lineTo(points[index][0], points[index][1]);
+  }
+  context.closePath();
+  context.stroke();
+}
+
+function drawGardenSilhouettes() {
+  drawTree(74, 374, 1.25);
+  drawTree(925, 375, 1.15);
+  drawTree(244, 383, 0.68);
+  drawTree(754, 384, 0.72);
+
+  context.fillStyle = "#172824";
+  context.beginPath();
+  context.ellipse(500, 385, 355, 45, 0, 0, Math.PI * 2);
+  context.fill();
+
+  // Small jade garden lights punctuate the distant terrace.
+  drawSmallGardenLight(300, 385);
+  drawSmallGardenLight(700, 385);
+}
+
+function drawTree(x, baseY, scale) {
+  context.save();
+  context.translate(x, baseY);
+  context.scale(scale, scale);
+  context.fillStyle = "#172520";
+  context.beginPath();
+  context.moveTo(-9, 0);
+  context.lineTo(-3, -96);
+  context.lineTo(4, -124);
+  context.lineTo(10, -95);
+  context.lineTo(14, 0);
+  context.closePath();
+  context.fill();
+
+  const foliage = [
+    [-28, -105, 34, 24], [5, -127, 39, 28], [31, -98, 36, 24],
+    [-2, -82, 45, 22], [-39, -82, 28, 19], [40, -75, 27, 18]
+  ];
+  foliage.forEach(function (leaf, index) {
+    context.fillStyle = index % 2 === 0 ? "#1d3028" : "#22372c";
+    context.beginPath();
+    context.ellipse(leaf[0], leaf[1], leaf[2], leaf[3], 0, 0, Math.PI * 2);
+    context.fill();
+  });
+  context.restore();
+}
+
+function drawSmallGardenLight(x, y) {
+  context.fillStyle = "rgba(170, 155, 94, 0.18)";
+  context.beginPath();
+  context.arc(x, y - 16, 18, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#a99a6a";
+  context.fillRect(x - 6, y - 22, 12, 14);
+  context.fillStyle = "#29342b";
+  context.fillRect(x - 9, y - 24, 18, 3);
+  context.fillRect(x - 8, y - 8, 16, 3);
+}
+
+function drawReflectingPool() {
+  const waterGradient = context.createLinearGradient(0, 365, 0, 445);
+  waterGradient.addColorStop(0, "#1b3433");
+  waterGradient.addColorStop(1, "#101f22");
+  context.fillStyle = waterGradient;
+  context.beginPath();
+  context.moveTo(300, 366);
+  context.lineTo(700, 366);
+  context.lineTo(800, 438);
+  context.lineTo(200, 438);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = "rgba(160, 174, 137, 0.38)";
+  context.lineWidth = 2;
+  context.stroke();
+
+  context.strokeStyle = "rgba(176, 190, 153, 0.2)";
+  context.lineWidth = 1;
+  for (let index = 0; index < 6; index += 1) {
+    const y = 382 + index * 9;
+    const halfWidth = 40 + index * 22;
+    context.beginPath();
+    context.moveTo(500 - halfWidth, y);
+    context.lineTo(500 + halfWidth, y);
+    context.stroke();
+  }
+}
+
+function drawStoneTerrace() {
+  const floorGradient = context.createLinearGradient(0, 410, 0, CANVAS_HEIGHT);
+  floorGradient.addColorStop(0, "#59604d");
+  floorGradient.addColorStop(0.18, "#424b3d");
+  floorGradient.addColorStop(1, "#252f2b");
+  context.fillStyle = floorGradient;
+  context.fillRect(0, 410, CANVAS_WIDTH, 190);
+
+  drawPolygon([[112, 405], [888, 405], [973, 600], [27, 600]], "#59604d");
+  drawPolygon([[112, 405], [888, 405], [915, 430], [85, 430]], "#7b785b");
+  drawPolygon([[85, 430], [915, 430], [940, 461], [60, 461]], "#424b3d");
+  drawPolygon([[60, 461], [940, 461], [955, 483], [45, 483]], "#756f52");
+  drawPolygon([[45, 483], [955, 483], [955, 600], [45, 600]], "#374239");
+
+  context.strokeStyle = "rgba(191, 176, 126, 0.27)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(85, 430);
+  context.lineTo(915, 430);
+  context.moveTo(60, 461);
+  context.lineTo(940, 461);
+  context.moveTo(45, 483);
+  context.lineTo(955, 483);
+  context.stroke();
+
+  // Perspective seams make the paving stones read as a broad terrace.
+  context.strokeStyle = "rgba(12, 23, 21, 0.48)";
+  context.lineWidth = 2;
+  [115, 245, 375, 500, 625, 755, 885].forEach(function (x) {
+    context.beginPath();
+    context.moveTo(500 + (x - 500) * 0.77, 430);
+    context.lineTo(x, 600);
+    context.stroke();
+  });
+  [512, 548, 583].forEach(function (y) {
+    context.beginPath();
+    context.moveTo(45, y);
+    context.lineTo(955, y);
+    context.stroke();
+  });
+
+  context.strokeStyle = "rgba(193, 177, 126, 0.26)";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(0, 598);
+  context.lineTo(1000, 598);
+  context.stroke();
+}
+
+function drawJadeLantern(x, y, scale) {
+  context.save();
+  context.translate(x, y);
+  context.scale(scale, scale);
+
+  const lanternGlow = context.createRadialGradient(0, -55, 2, 0, -55, 72);
+  lanternGlow.addColorStop(0, "rgba(104, 196, 146, 0.28)");
+  lanternGlow.addColorStop(1, "rgba(104, 196, 146, 0)");
+  context.fillStyle = lanternGlow;
+  context.fillRect(-75, -130, 150, 150);
+
+  drawPolygon([[-22, 0], [-17, -15], [17, -15], [22, 0]], "#817758");
+  drawPolygon([[-15, -15], [-11, -31], [11, -31], [15, -15]], "#50624e");
+  drawPolygon([[-12, -32], [-10, -73], [10, -73], [12, -32]], "#314e43");
+
+  const jadeLight = context.createLinearGradient(-10, -68, 10, -34);
+  jadeLight.addColorStop(0, "#b2cb8e");
+  jadeLight.addColorStop(0.45, "#69a879");
+  jadeLight.addColorStop(1, "#315d4c");
+  context.fillStyle = jadeLight;
+  context.fillRect(-7, -66, 14, 30);
+  context.strokeStyle = "rgba(219, 219, 166, 0.7)";
+  context.lineWidth = 1.5;
+  context.strokeRect(-7, -66, 14, 30);
+
+  drawPolygon([[-24, -72], [-17, -83], [17, -83], [24, -72], [18, -68], [-18, -68]], "#657052");
+  drawPolygon([[-18, -83], [-11, -91], [11, -91], [18, -83]], "#9a895a");
+  drawPolygon([[-4, -91], [0, -102], [4, -91]], "#b2a06c");
+  context.restore();
+}
+
+function drawGardenLanterns() {
+  drawJadeLantern(164, 481, 1.05);
+  drawJadeLantern(836, 481, 1.05);
+}
+
+function drawPlanter(x, y, scale) {
+  context.save();
+  context.translate(x, y);
+  context.scale(scale, scale);
+  drawPolygon([[-28, 0], [-22, -24], [22, -24], [28, 0]], "#494b39");
+  drawPolygon([[-31, -24], [-27, -31], [27, -31], [31, -24]], "#87805a");
+
+  context.strokeStyle = "#617858";
+  context.lineWidth = 4;
+  [-18, -7, 7, 18].forEach(function (leafOffset) {
+    context.beginPath();
+    context.moveTo(leafOffset / 2, -30);
+    context.quadraticCurveTo(leafOffset * 1.4, -53, leafOffset, -64 - Math.abs(leafOffset) / 2);
+    context.stroke();
+  });
+  context.restore();
+}
+
+function drawForegroundPlants() {
+  drawPlanter(282, 504, 0.9);
+  drawPlanter(718, 504, 0.9);
+  drawPlanter(50, 555, 1.15);
+  drawPlanter(950, 555, 1.15);
+
+  context.fillStyle = "rgba(166, 146, 87, 0.26)";
+  context.fillRect(483, 435, 34, 3);
+  context.fillRect(475, 479, 50, 3);
+}
+
+function drawFog() {
+  const offset = gameState.fogOffset;
+  drawFogBank((offset - 220) % 1200, 431, 260, 44, 0.52);
+  drawFogBank((offset + 300) % 1200, 478, 330, 54, 0.36);
+  drawFogBank((offset - 740) % 1200, 450, 220, 36, 0.42);
+}
+
+function drawFogBank(x, y, radiusX, radiusY, opacity) {
+  const wrappedX = ((x % 1200) + 1200) % 1200;
+
+  [-1200, 0, 1200].forEach(function (offset) {
+    drawFogCloud(wrappedX + offset, y, radiusX, radiusY, opacity);
+  });
+}
+
+function drawFogCloud(x, y, radiusX, radiusY, opacity) {
+  context.save();
+  context.translate(x, y);
+  context.scale(radiusX, radiusY);
+  const fogGradient = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+  fogGradient.addColorStop(0, `rgba(174, 192, 172, ${opacity * 0.2})`);
+  fogGradient.addColorStop(0.55, `rgba(174, 192, 172, ${opacity * 0.11})`);
+  fogGradient.addColorStop(1, "rgba(174, 192, 172, 0)");
+  context.fillStyle = fogGradient;
+  context.beginPath();
+  context.arc(0, 0, 1, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
+function drawPolygon(points, fillStyle) {
+  context.fillStyle = fillStyle;
+  context.beginPath();
+  context.moveTo(points[0][0], points[0][1]);
+  for (let index = 1; index < points.length; index += 1) {
+    context.lineTo(points[index][0], points[index][1]);
+  }
+  context.closePath();
+  context.fill();
 }
 
 initializeGame();
