@@ -86,6 +86,30 @@ const SOUND_EFFECTS = Object.freeze({
     { frequency: 233.08, delay: 0.28, duration: 0.48, volume: 0.22, waveform: "triangle" }
   ]
 });
+const MAX_VISUAL_PARTICLES = 96;
+const JADE_PARTICLE_COLORS = ["#a5ebc0", "#69bd91", "#d9c779", "#f0e5b3"];
+const visualEffects = {
+  particles: Array.from({ length: MAX_VISUAL_PARTICLES }, function () {
+    return {
+      active: false,
+      x: 0,
+      y: 0,
+      velocityX: 0,
+      velocityY: 0,
+      radius: 0,
+      remaining: 0,
+      lifetime: 0,
+      color: JADE_PARTICLE_COLORS[0]
+    };
+  }),
+  nextParticleIndex: 0,
+  nextColorIndex: 0,
+  flashPulseRemaining: 0,
+  flashPulseDuration: 0.34,
+  celebrationRemaining: 0,
+  celebrationDuration: 2.2,
+  reducedMotion: false
+};
 const STAR_POSITIONS = [
   [74, 61, 1.4], [151, 108, 1], [224, 52, 1.2], [294, 123, 1.1],
   [365, 72, 1.5], [433, 45, 0.9], [516, 94, 1.2], [589, 54, 1],
@@ -208,7 +232,9 @@ const gameObjects = {
       isInSafeWindow: false,
       freezeDuration: 2.5,
       freezeRemaining: 0,
-      isFrozen: false
+      isFrozen: false,
+      visualFreezeStrength: 0,
+      resumeGlowRemaining: 0
     },
     {
       id: "gear-two",
@@ -228,7 +254,9 @@ const gameObjects = {
       isInSafeWindow: false,
       freezeDuration: 2.5,
       freezeRemaining: 0,
-      isFrozen: false
+      isFrozen: false,
+      visualFreezeStrength: 0,
+      resumeGlowRemaining: 0
     }
   ],
   shutterDiscs: [
@@ -313,6 +341,9 @@ function initializeGame() {
     throw new Error("The level interface could not be initialized.");
   }
 
+  visualEffects.reducedMotion = Boolean(
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
   canvas.width = CANVAS_WIDTH;
   canvas.height = CANVAS_HEIGHT;
   document.addEventListener("keydown", handleKeyDown);
@@ -361,6 +392,7 @@ function updateGame(timestamp) {
   gameState.frameCount += 1;
 
   const deltaSeconds = deltaTime / 1000;
+  updateVisualEffects(deltaSeconds);
   if (gameState.status === GAME_STATES.PLAYING) {
     updateFlashState(deltaSeconds);
   }
@@ -369,6 +401,45 @@ function updateGame(timestamp) {
     updateLevelOne(deltaSeconds);
   } else {
     updateLevelTwo(deltaSeconds);
+  }
+}
+
+function updateVisualEffects(deltaTime) {
+  visualEffects.flashPulseRemaining = Math.max(
+    0,
+    visualEffects.flashPulseRemaining - deltaTime
+  );
+  visualEffects.celebrationRemaining = Math.max(
+    0,
+    visualEffects.celebrationRemaining - deltaTime
+  );
+
+  const damping = Math.max(0, 1 - deltaTime * 1.8);
+  for (let index = 0; index < visualEffects.particles.length; index += 1) {
+    const particle = visualEffects.particles[index];
+    if (!particle.active) {
+      continue;
+    }
+
+    particle.remaining -= deltaTime;
+    if (particle.remaining <= 0) {
+      particle.active = false;
+      continue;
+    }
+
+    particle.velocityX *= damping;
+    particle.velocityY = particle.velocityY * damping + 12 * deltaTime;
+    particle.x += particle.velocityX * deltaTime;
+    particle.y += particle.velocityY * deltaTime;
+  }
+
+  const transitionSpeed = visualEffects.reducedMotion ? 1 : Math.min(1, deltaTime * 8);
+  for (let index = 0; index < gameObjects.gears.length; index += 1) {
+    const gear = gameObjects.gears[index];
+    const freezeTarget = gear.isFrozen ? 1 : 0;
+    gear.visualFreezeStrength +=
+      (freezeTarget - gear.visualFreezeStrength) * transitionSpeed;
+    gear.resumeGlowRemaining = Math.max(0, gear.resumeGlowRemaining - deltaTime);
   }
 }
 
@@ -390,6 +461,8 @@ function renderGame() {
   drawStroboscopeAssembly();
   drawFlashEffect();
   drawLevelTwoTargetFog();
+  drawCelebrationGlow();
+  drawVisualParticles();
   drawGameHud();
   drawLevelTwoFeedback();
 }
@@ -803,6 +876,8 @@ function updateGears(deltaTime) {
       if (gear.freezeRemaining <= 0) {
         gear.freezeRemaining = 0;
         gear.isFrozen = false;
+        gear.resumeGlowRemaining = 0.48;
+        spawnParticleBurst(gear.x, gear.y, 9, 2, 18, 54, 0.38, 0.66);
         gearUnfrozen = true;
       }
     }
@@ -832,6 +907,7 @@ function initializeLevelOne() {
   gameState.levelOne.completedGearIds = [];
   resetGearAssembly();
   resetCounterweights();
+  resetVisualEffects();
   transitionTo(GAME_STATES.LEVEL_INTRODUCTION);
 }
 
@@ -850,6 +926,7 @@ function initializeLevelTwo() {
   gameState.levelTwo.failureReason = "";
   resetGearAssembly();
   resetCounterweights();
+  resetVisualEffects();
   transitionTo(GAME_STATES.LEVEL_INTRODUCTION);
   levelActionButton.focus();
 }
@@ -874,6 +951,7 @@ function transitionTo(nextStatus) {
 
   if (nextStatus === GAME_STATES.LEVEL_COMPLETED || nextStatus === GAME_STATES.VICTORY) {
     playSoundEffect("levelComplete");
+    triggerLevelCelebration();
   } else if (nextStatus === GAME_STATES.GAME_OVER) {
     playSoundEffect("gameOver");
   }
@@ -890,6 +968,7 @@ function initializeMainMenu() {
   gameState.readyRemaining = 0;
   resetGearAssembly();
   resetCounterweights();
+  resetVisualEffects();
   transitionTo(GAME_STATES.MAIN_MENU);
   levelActionButton.focus();
 }
@@ -908,6 +987,8 @@ function resetGearAssembly() {
     gear.isInSafeWindow = isGearInSafeWindow(gear);
     gear.freezeRemaining = 0;
     gear.isFrozen = false;
+    gear.visualFreezeStrength = 0;
+    gear.resumeGlowRemaining = 0;
   });
 
   gameObjects.shutterDiscs.forEach(function (disc) {
@@ -1684,6 +1765,13 @@ function activateFlash() {
 
   gameState.flash.remaining = gameState.flash.duration;
   gameState.flash.cooldownRemaining = gameState.flash.cooldownDuration;
+  visualEffects.flashPulseRemaining = visualEffects.reducedMotion
+    ? 0
+    : visualEffects.flashPulseDuration;
+  for (let index = 0; index < gameObjects.nodes.length; index += 1) {
+    const node = gameObjects.nodes[index];
+    spawnParticleBurst(node.x, node.y, 12, 8, 24, 76, 0.3, 0.62);
+  }
   playSoundEffect("flash");
 
   const tabletBounds = getTabletCollisionBounds();
@@ -1702,6 +1790,7 @@ function activateFlash() {
       gear.isFrozen = true;
       gear.freezeRemaining = gear.freezeDuration;
       frozenGears.push(`GEAR ${index + 1}`);
+      spawnParticleBurst(gear.x, gear.y, 12, 6, 24, 68, 0.45, 0.8);
       recordGearProgress(gear);
     } else if (!gear.isFrozen && gear.isInSafeWindow) {
       assemblyMisaligned = true;
@@ -1953,6 +2042,27 @@ function drawGear(gear) {
   context.translate(gear.x, gear.y);
   context.rotate(gear.rotationAngle);
   const isHighlighted = gear.isFrozen || gear.isInSafeWindow;
+  const freezeStrength = gear.visualFreezeStrength;
+
+  if (freezeStrength > 0.01) {
+    const glow = context.createRadialGradient(
+      0,
+      0,
+      gear.radius * 0.55,
+      0,
+      0,
+      gear.radius + 15
+    );
+    glow.addColorStop(0, "rgba(165, 235, 192, 0)");
+    glow.addColorStop(0.78, `rgba(165, 235, 192, ${freezeStrength * 0.25})`);
+    glow.addColorStop(1, "rgba(165, 235, 192, 0)");
+    context.globalAlpha = freezeStrength;
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(0, 0, gear.radius + 15, 0, Math.PI * 2);
+    context.fill();
+    context.globalAlpha = 1;
+  }
 
   const rootRadius = gear.radius - 6;
   const gearGradient = context.createLinearGradient(-gear.radius, -gear.radius, gear.radius, gear.radius);
@@ -1996,6 +2106,17 @@ function drawGear(gear) {
   context.beginPath();
   context.arc(0, 0, isHighlighted ? gear.radius + 3 : rootRadius - 3, 0, Math.PI * 2);
   context.stroke();
+
+  if (gear.resumeGlowRemaining > 0 && !visualEffects.reducedMotion) {
+    const resumeStrength = gear.resumeGlowRemaining / 0.48;
+    const radius = gear.radius + 5 + (1 - resumeStrength) * 7;
+    context.strokeStyle = `rgba(217, 199, 121, ${resumeStrength * 0.7})`;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(0, 0, radius, 0, Math.PI * 2);
+    context.stroke();
+  }
+
   context.restore();
 }
 
@@ -2093,21 +2214,157 @@ function getFlashStrength() {
   return progress * progress;
 }
 
+function getReusableParticle() {
+  const particles = visualEffects.particles;
+  for (let checked = 0; checked < particles.length; checked += 1) {
+    const index = (visualEffects.nextParticleIndex + checked) % particles.length;
+    if (!particles[index].active) {
+      visualEffects.nextParticleIndex = (index + 1) % particles.length;
+      return particles[index];
+    }
+  }
+
+  const particle = particles[visualEffects.nextParticleIndex];
+  visualEffects.nextParticleIndex =
+    (visualEffects.nextParticleIndex + 1) % particles.length;
+  return particle;
+}
+
+function spawnParticleBurst(
+  x,
+  y,
+  count,
+  spread,
+  minimumSpeed,
+  maximumSpeed,
+  minimumLifetime,
+  maximumLifetime
+) {
+  const reducedMotion = visualEffects.reducedMotion;
+  const particleCount = reducedMotion ? Math.max(1, Math.ceil(count * 0.25)) : count;
+  const speedScale = reducedMotion ? 0.12 : 1;
+  const lifetimeScale = reducedMotion ? 0.45 : 1;
+
+  for (let index = 0; index < particleCount; index += 1) {
+    const angle = (Math.PI * 2 * index) / particleCount + (Math.random() - 0.5) * 0.35;
+    const speed = (minimumSpeed + Math.random() * (maximumSpeed - minimumSpeed)) * speedScale;
+    const lifetime =
+      (minimumLifetime + Math.random() * (maximumLifetime - minimumLifetime)) *
+      lifetimeScale;
+    const particle = getReusableParticle();
+    particle.active = true;
+    particle.x = x + (Math.random() - 0.5) * spread;
+    particle.y = y + (Math.random() - 0.5) * spread;
+    particle.velocityX = Math.cos(angle) * speed;
+    particle.velocityY = Math.sin(angle) * speed;
+    particle.radius = 1.2 + Math.random() * (reducedMotion ? 1.3 : 2);
+    particle.remaining = lifetime;
+    particle.lifetime = lifetime;
+    particle.color =
+      JADE_PARTICLE_COLORS[visualEffects.nextColorIndex % JADE_PARTICLE_COLORS.length];
+    visualEffects.nextColorIndex += 1;
+  }
+}
+
+function triggerLevelCelebration() {
+  visualEffects.celebrationRemaining = visualEffects.celebrationDuration;
+  spawnParticleBurst(500, 449, 26, 18, 35, 92, 0.8, 1.4);
+  spawnParticleBurst(424, 478, 12, 8, 24, 72, 0.65, 1.15);
+  spawnParticleBurst(576, 478, 12, 8, 24, 72, 0.65, 1.15);
+}
+
+function resetVisualEffects() {
+  for (let index = 0; index < visualEffects.particles.length; index += 1) {
+    visualEffects.particles[index].active = false;
+  }
+
+  visualEffects.nextParticleIndex = 0;
+  visualEffects.flashPulseRemaining = 0;
+  visualEffects.celebrationRemaining = 0;
+}
+
+function drawVisualParticles() {
+  const particles = visualEffects.particles;
+  context.save();
+  context.globalCompositeOperation = "screen";
+
+  for (let index = 0; index < particles.length; index += 1) {
+    const particle = particles[index];
+    if (!particle.active) {
+      continue;
+    }
+
+    context.globalAlpha = Math.min(1, particle.remaining / particle.lifetime);
+    context.fillStyle = particle.color;
+    context.beginPath();
+    context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  context.restore();
+}
+
+function drawCelebrationGlow() {
+  if (visualEffects.celebrationRemaining <= 0) {
+    return;
+  }
+
+  const progress =
+    1 - visualEffects.celebrationRemaining / visualEffects.celebrationDuration;
+  const alpha = (1 - progress) * 0.14;
+  const glow = context.createRadialGradient(500, 465, 12, 500, 465, 230);
+  glow.addColorStop(0, `rgba(165, 235, 192, ${alpha})`);
+  glow.addColorStop(0.55, `rgba(217, 199, 121, ${alpha * 0.35})`);
+  glow.addColorStop(1, "rgba(165, 235, 192, 0)");
+  context.fillStyle = glow;
+  context.fillRect(260, 225, 480, 480);
+}
+
 function drawFlashEffect() {
   const flashStrength = getFlashStrength();
-  if (flashStrength <= 0) {
+  const pulseRemaining = visualEffects.flashPulseRemaining;
+  if (flashStrength <= 0 && pulseRemaining <= 0) {
     return;
   }
 
   context.save();
   context.globalCompositeOperation = "screen";
   const tablet = gameObjects.tablet;
-  const tabletGlow = context.createRadialGradient(tablet.x, tablet.y, 8, tablet.x, tablet.y, 280);
-  tabletGlow.addColorStop(0, `rgba(239, 255, 214, ${0.5 * flashStrength})`);
-  tabletGlow.addColorStop(0.42, `rgba(151, 226, 178, ${0.25 * flashStrength})`);
-  tabletGlow.addColorStop(1, "rgba(151, 226, 178, 0)");
-  context.fillStyle = tabletGlow;
-  context.fillRect(tablet.x - 300, tablet.y - 300, 600, 600);
+  if (flashStrength > 0) {
+    const tabletGlow = context.createRadialGradient(tablet.x, tablet.y, 8, tablet.x, tablet.y, 280);
+    tabletGlow.addColorStop(0, `rgba(239, 255, 214, ${0.5 * flashStrength})`);
+    tabletGlow.addColorStop(0.42, `rgba(151, 226, 178, ${0.25 * flashStrength})`);
+    tabletGlow.addColorStop(1, "rgba(151, 226, 178, 0)");
+    context.fillStyle = tabletGlow;
+    context.fillRect(tablet.x - 300, tablet.y - 300, 600, 600);
+  }
+
+  if (pulseRemaining > 0 && !visualEffects.reducedMotion) {
+    const progress = 1 - pulseRemaining / visualEffects.flashPulseDuration;
+    const radius = 24 + progress * 60;
+    const alpha = (1 - progress) * 0.18;
+    for (let index = 0; index < gameObjects.nodes.length; index += 1) {
+      const node = gameObjects.nodes[index];
+      const sourceGlow = context.createRadialGradient(
+        node.x,
+        node.y,
+        3,
+        node.x,
+        node.y,
+        radius
+      );
+      sourceGlow.addColorStop(0, `rgba(223, 255, 224, ${alpha})`);
+      sourceGlow.addColorStop(1, "rgba(165, 235, 192, 0)");
+      context.fillStyle = sourceGlow;
+      context.fillRect(node.x - radius, node.y - radius, radius * 2, radius * 2);
+
+      context.strokeStyle = `rgba(223, 255, 224, ${alpha * 0.85})`;
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.arc(node.x, node.y, radius, 0, Math.PI * 2);
+      context.stroke();
+    }
+  }
   context.restore();
 }
 
@@ -2264,10 +2521,25 @@ function drawLevelTwoTargetFog() {
   }
 
   const pressureRatio = gameState.levelTwo.pressure / gameState.levelTwo.maxPressure;
-  const fogOffset = (gameState.levelTwo.elapsedTime * 22) % 1200;
+  const motionScale = visualEffects.reducedMotion ? 0.5 : 1;
+  const fogTime = gameState.levelTwo.elapsedTime * motionScale;
+  const fogOffset = (fogTime * 22) % 1200;
   const opacity = 0.38 + pressureRatio * 0.32;
-  drawFogBank(fogOffset - 260, 468, 230, 46, opacity);
-  drawFogBank(fogOffset + 320, 493, 300, 38, opacity * 0.8);
+  const bobAmount = visualEffects.reducedMotion ? 2 : 5;
+  drawFogBank(
+    fogOffset - 260,
+    468 + Math.sin(fogTime * 0.45) * bobAmount,
+    230,
+    46,
+    opacity
+  );
+  drawFogBank(
+    fogOffset + 320,
+    493 + Math.cos(fogTime * 0.34) * bobAmount,
+    300,
+    38,
+    opacity * 0.8
+  );
 }
 
 function drawLevelTwoFeedback() {
@@ -2302,22 +2574,45 @@ function drawLevelTwoFeedback() {
 }
 
 function drawFog() {
-  const offset = gameState.fogOffset;
+  const motionScale = visualEffects.reducedMotion ? 0.5 : 1;
+  const elapsedSeconds = gameState.elapsedTime * 0.001 * motionScale;
+  const slowOffset = (gameState.elapsedTime * 0.005 * motionScale) % 1200;
+  const offset = gameState.fogOffset * motionScale;
+  const fastOffset = (gameState.elapsedTime * 0.011 * motionScale) % 1200;
+  const bobAmount = visualEffects.reducedMotion ? 2 : 6;
   const pressureRatio = gameState.activeLevel === 2
     ? gameState.levelTwo.pressure / gameState.levelTwo.maxPressure
     : 0;
   const density = 1 + pressureRatio * 0.55;
-  drawFogBank((offset - 220) % 1200, 431, 260, 44, 0.52 * density);
-  drawFogBank((offset + 300) % 1200, 478, 330, 54, 0.36 * density);
-  drawFogBank((offset - 740) % 1200, 450, 220, 36, 0.42 * density);
+  drawFogBank(
+    (slowOffset - 220) % 1200,
+    431 + Math.sin(elapsedSeconds * 0.38) * bobAmount,
+    260,
+    44,
+    0.52 * density
+  );
+  drawFogBank(
+    (offset + 300) % 1200,
+    478 + Math.cos(elapsedSeconds * 0.3) * bobAmount,
+    330,
+    54,
+    0.36 * density
+  );
+  drawFogBank(
+    (fastOffset - 740) % 1200,
+    450 + Math.sin(elapsedSeconds * 0.52 + 1.4) * bobAmount,
+    220,
+    36,
+    0.42 * density
+  );
 }
 
 function drawFogBank(x, y, radiusX, radiusY, opacity) {
   const wrappedX = ((x % 1200) + 1200) % 1200;
 
-  [-1200, 0, 1200].forEach(function (offset) {
+  for (let offset = -1200; offset <= 1200; offset += 1200) {
     drawFogCloud(wrappedX + offset, y, radiusX, radiusY, opacity);
-  });
+  }
 }
 
 function drawFogCloud(x, y, radiusX, radiusY, opacity) {
