@@ -510,6 +510,21 @@ function initializeGame() {
 
   gameStatistics = loadGameStatistics();
   achievementData = loadAchievementData();
+  if (
+    gameStatistics.levels.levelOne.completions > 0 &&
+    achievementData.completedLevels.indexOf(1) === -1
+  ) {
+    achievementData.completedLevels.push(1);
+    ["level-one-guardian", "perfect-alignment"].forEach(function (achievementId) {
+      if (achievementData.unlockedIds.indexOf(achievementId) === -1) {
+        achievementData.unlockedIds.push(achievementId);
+      }
+    });
+    saveAchievementData();
+  }
+  gameState.levelTwoUnlocked =
+    achievementData.completedLevels.indexOf(1) !== -1 ||
+    gameStatistics.levels.levelOne.completions > 0;
   visualEffects.reducedMotion = Boolean(
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
