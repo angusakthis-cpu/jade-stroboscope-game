@@ -36,8 +36,26 @@ const gameObjects = {
     { id: "node-two", label: "NODE II", x: 576, y: 478, color: "#8fd5a3" }
   ],
   gears: [
-    { id: "gear-one", x: 424, y: 478, radius: 36, toothCount: 12, rotationAngle: 0, rotationSpeed: 0.45 },
-    { id: "gear-two", x: 576, y: 478, radius: 36, toothCount: 12, rotationAngle: 0, rotationSpeed: -0.45 }
+    {
+      id: "gear-one",
+      x: 424,
+      y: 478,
+      radius: 36,
+      toothCount: 12,
+      rotationAngle: 0,
+      rotationSpeed: 0.45,
+      rotationDirection: "clockwise"
+    },
+    {
+      id: "gear-two",
+      x: 576,
+      y: 478,
+      radius: 36,
+      toothCount: 12,
+      rotationAngle: 0,
+      rotationSpeed: 0.32,
+      rotationDirection: "counterclockwise"
+    }
   ],
   shutterDiscs: [
     { id: "shutter-one", x: 424, y: 478, radius: 23, rotationAngle: 0, rotationSpeed: 0, slitCount: 3, apertureAngle: Math.PI / 3 },
@@ -411,7 +429,12 @@ function drawForegroundPlants() {
 
 function updateGears(deltaTime) {
   gameObjects.gears.forEach(function (gear) {
-    gear.rotationAngle += gear.rotationSpeed * deltaTime;
+    const direction = gear.rotationDirection === "clockwise" ? 1 : -1;
+    const fullRotation = Math.PI * 2;
+    const nextAngle = gear.rotationAngle + direction * gear.rotationSpeed * deltaTime;
+
+    // Keep angles bounded while preserving smooth, frame-rate-independent motion.
+    gear.rotationAngle = ((nextAngle % fullRotation) + fullRotation) % fullRotation;
   });
 }
 
