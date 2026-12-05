@@ -43,8 +43,8 @@ const gameObjects = {
     height: 155
   },
   nodes: [
-    { id: "node-one", label: "NODE I", x: 424, y: 478, color: "#e5c779" },
-    { id: "node-two", label: "NODE II", x: 576, y: 478, color: "#8fd5a3" }
+    { id: "node-one", label: "NODE I", x: 424, y: 478, radius: 8, color: "#e5c779" },
+    { id: "node-two", label: "NODE II", x: 576, y: 478, radius: 8, color: "#8fd5a3" }
   ],
   gears: [
     {
@@ -58,6 +58,9 @@ const gameObjects = {
       rotationDirection: "clockwise",
       safeGapAngle: Math.PI / 2,
       safeAngleTolerance: 0.22,
+      nodeId: "node-one",
+      shutterDiscId: "shutter-one",
+      isInSafeWindow: false,
       freezeDuration: 2.5,
       freezeRemaining: 0,
       isFrozen: false
@@ -73,6 +76,9 @@ const gameObjects = {
       rotationDirection: "counterclockwise",
       safeGapAngle: Math.PI * 1.5,
       safeAngleTolerance: 0.22,
+      nodeId: "node-two",
+      shutterDiscId: "shutter-two",
+      isInSafeWindow: false,
       freezeDuration: 2.5,
       freezeRemaining: 0,
       isFrozen: false
@@ -471,6 +477,7 @@ function updateGears(deltaTime) {
     }
 
     if (rotationTime <= 0) {
+      gear.isInSafeWindow = isGearInSafeWindow(gear);
       return;
     }
 
@@ -480,6 +487,7 @@ function updateGears(deltaTime) {
 
     // Keep angles bounded while preserving smooth, frame-rate-independent motion.
     gear.rotationAngle = ((nextAngle % fullRotation) + fullRotation) % fullRotation;
+    gear.isInSafeWindow = isGearInSafeWindow(gear);
   });
 }
 
@@ -516,23 +524,118 @@ function activateFlash() {
   gameState.flash.remaining = gameState.flash.duration;
   gameState.flash.cooldownRemaining = gameState.flash.cooldownDuration;
 
+  const tabletBounds = getTabletCollisionBounds();
+  const assemblyBounds = getAssemblyCollisionBounds();
   const frozenGears = [];
+  let safeGapDetected = false;
+  let assemblyMisaligned = false;
+
   gameObjects.gears.forEach(function (gear, index) {
-    if (!gear.isFrozen && isGearInSafeWindow(gear)) {
+    gear.isInSafeWindow = isGearInSafeWindow(gear);
+    if (!gear.isFrozen && gear.isInSafeWindow) {
+      safeGapDetected = true;
+    }
+
+    if (isGearEligibleForFlash(gear, tabletBounds, assemblyBounds)) {
       gear.isFrozen = true;
       gear.freezeRemaining = gear.freezeDuration;
       frozenGears.push(`GEAR ${index + 1}`);
+    } else if (!gear.isFrozen && gear.isInSafeWindow) {
+      assemblyMisaligned = true;
     }
   });
 
   gameState.flash.feedback = frozenGears.length > 0
     ? `${frozenGears.join(" + ")} FROZEN`
-    : "MISSED THE SAFE GAP";
+    : safeGapDetected && assemblyMisaligned
+      ? "ASSEMBLY MISALIGNED"
+      : "MISSED THE SAFE GAP";
   gameState.flash.feedbackRemaining = 1.4;
+}
+
+function isGearEligibleForFlash(gear, tabletBounds, assemblyBounds) {
+  if (gear.isFrozen || !gear.isInSafeWindow) {
+    return false;
+  }
+
+  const node = gameObjects.nodes.find(function (item) {
+    return item.id === gear.nodeId;
+  });
+  const shutterDisc = gameObjects.shutterDiscs.find(function (item) {
+    return item.id === gear.shutterDiscId;
+  });
+
+  if (!node || !shutterDisc || !doRectanglesOverlap(tabletBounds, assemblyBounds)) {
+    return false;
+  }
+
+  return (
+    doCirclesOverlap(gear, node) &&
+    doCirclesOverlap(gear, shutterDisc) &&
+    doCircleOverlapRectangle(gear, tabletBounds) &&
+    doCircleOverlapRectangle(node, tabletBounds) &&
+    doCircleOverlapRectangle(shutterDisc, tabletBounds)
+  );
+}
+
+function getTabletCollisionBounds() {
+  const tablet = gameObjects.tablet;
+  return {
+    x: tablet.x - tablet.width / 2,
+    y: tablet.y - tablet.height / 2,
+    width: tablet.width,
+    height: tablet.height
+  };
+}
+
+function getCircleCollisionBounds(circle) {
+  return {
+    x: circle.x - circle.radius,
+    y: circle.y - circle.radius,
+    width: circle.radius * 2,
+    height: circle.radius * 2
+  };
+}
+
+function getAssemblyCollisionBounds() {
+  const objects = gameObjects.gears.concat(gameObjects.nodes, gameObjects.shutterDiscs);
+  const bounds = objects.map(getCircleCollisionBounds);
+  const left = Math.min.apply(null, bounds.map(function (item) { return item.x; }));
+  const top = Math.min.apply(null, bounds.map(function (item) { return item.y; }));
+  const right = Math.max.apply(null, bounds.map(function (item) { return item.x + item.width; }));
+  const bottom = Math.max.apply(null, bounds.map(function (item) { return item.y + item.height; }));
+
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+function doRectanglesOverlap(first, second) {
+  return (
+    first.x < second.x + second.width &&
+    first.x + first.width > second.x &&
+    first.y < second.y + second.height &&
+    first.y + first.height > second.y
+  );
+}
+
+function doCirclesOverlap(first, second) {
+  const xDistance = first.x - second.x;
+  const yDistance = first.y - second.y;
+  const combinedRadius = first.radius + second.radius;
+  return xDistance * xDistance + yDistance * yDistance <= combinedRadius * combinedRadius;
+}
+
+function doCircleOverlapRectangle(circle, rectangle) {
+  // Compare the circle to the rectangle's nearest point, including its corners.
+  const nearestX = Math.max(rectangle.x, Math.min(circle.x, rectangle.x + rectangle.width));
+  const nearestY = Math.max(rectangle.y, Math.min(circle.y, rectangle.y + rectangle.height));
+  const xDistance = circle.x - nearestX;
+  const yDistance = circle.y - nearestY;
+  return xDistance * xDistance + yDistance * yDistance <= circle.radius * circle.radius;
 }
 
 function isGearInSafeWindow(gear) {
   const fullRotation = Math.PI * 2;
+  // Normalize the angle difference so a safe gap crossing 0 radians still matches.
   const angleDifference = Math.abs(
     ((gear.rotationAngle - gear.safeGapAngle + Math.PI) % fullRotation + fullRotation) % fullRotation - Math.PI
   );
@@ -640,6 +743,7 @@ function drawGear(gear) {
   context.save();
   context.translate(gear.x, gear.y);
   context.rotate(gear.rotationAngle);
+  const isHighlighted = gear.isFrozen || gear.isInSafeWindow;
 
   const rootRadius = gear.radius - 6;
   const gearGradient = context.createLinearGradient(-gear.radius, -gear.radius, gear.radius, gear.radius);
@@ -647,7 +751,7 @@ function drawGear(gear) {
   gearGradient.addColorStop(0.5, "#8e8155");
   gearGradient.addColorStop(1, "#5a6246");
   context.fillStyle = gearGradient;
-  context.strokeStyle = gear.isFrozen ? "#a5ebc0" : "#d0bd83";
+  context.strokeStyle = isHighlighted ? "#a5ebc0" : "#d0bd83";
   context.lineWidth = 1.5;
   context.beginPath();
 
@@ -678,10 +782,10 @@ function drawGear(gear) {
   context.beginPath();
   context.arc(0, 0, rootRadius - 2, 0, Math.PI * 2);
   context.fill();
-  context.strokeStyle = gear.isFrozen ? "#a5ebc0" : "rgba(207, 190, 132, 0.76)";
-  context.lineWidth = gear.isFrozen ? 3 : 2;
+  context.strokeStyle = isHighlighted ? "#a5ebc0" : "rgba(207, 190, 132, 0.76)";
+  context.lineWidth = gear.isFrozen ? 3 : gear.isInSafeWindow ? 2.5 : 2;
   context.beginPath();
-  context.arc(0, 0, gear.isFrozen ? gear.radius + 3 : rootRadius - 3, 0, Math.PI * 2);
+  context.arc(0, 0, isHighlighted ? gear.radius + 3 : rootRadius - 3, 0, Math.PI * 2);
   context.stroke();
   context.restore();
 }
@@ -840,8 +944,10 @@ function drawGameHud() {
   gameObjects.gears.forEach(function (gear, index) {
     const status = gear.isFrozen
       ? `FROZEN · ${gear.freezeRemaining.toFixed(1)}s`
-      : "ROTATING";
-    context.fillStyle = gear.isFrozen ? "#a5ebc0" : "#b4b8a8";
+      : gear.isInSafeWindow
+        ? "SAFE GAP"
+        : "ROTATING";
+    context.fillStyle = gear.isFrozen || gear.isInSafeWindow ? "#a5ebc0" : "#b4b8a8";
     context.font = "10px Arial, sans-serif";
     context.fillText(
       `GEAR ${index + 1}  ${status}`,
