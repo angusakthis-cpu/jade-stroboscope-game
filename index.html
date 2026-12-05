@@ -70,8 +70,31 @@
       </section>
 
       <footer class="game-footer">
-        <span class="status-indicator" aria-hidden="true"></span>
-        <p>Garden grounds · Nightfall</p>
+        <div class="game-status">
+          <span class="status-indicator" aria-hidden="true"></span>
+          <p>Garden grounds · Nightfall</p>
+        </div>
+        <div class="audio-controls" role="group" aria-label="Audio controls">
+          <button id="music-toggle" class="audio-control-button" type="button" aria-pressed="false">
+            Play Music
+          </button>
+          <button id="mute-toggle" class="audio-control-button" type="button" aria-pressed="false">
+            Mute
+          </button>
+          <label class="volume-control" for="audio-volume">
+            <span>Volume</span>
+            <input
+              id="audio-volume"
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value="0.4"
+              aria-label="Game audio volume"
+            >
+          </label>
+          <span id="audio-status" class="audio-status" role="status" aria-live="polite"></span>
+        </div>
         <button id="pause-button" type="button" hidden>Pause</button>
       </footer>
     </main>

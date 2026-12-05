@@ -336,11 +336,20 @@ h1 {
 .game-footer {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
   margin-top: 1rem;
   color: #9da69a;
   font: 0.75rem/1.5 Arial, sans-serif;
+}
+
+.game-status {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-right: auto;
+  color: #9da69a;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -349,6 +358,15 @@ h1 {
   margin: 0;
 }
 
+.audio-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.audio-control-button,
 #pause-button {
   padding: 0.45rem 0.9rem;
   border: 1px solid rgb(190 169 111 / 58%);
@@ -361,18 +379,57 @@ h1 {
   text-transform: uppercase;
 }
 
+.audio-control-button:hover:not(:disabled),
 #pause-button:hover {
   background: #253832;
 }
 
-#pause-button:focus-visible {
+.audio-control-button:focus-visible,
+#pause-button:focus-visible,
+.volume-control input:focus-visible {
   outline: 2px solid #e8ddb8;
   outline-offset: 3px;
+}
+
+.audio-control-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.volume-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #c3c4ad;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.volume-control input {
+  width: 5.25rem;
+  margin: 0;
+  accent-color: #b7ad73;
+  cursor: pointer;
+}
+
+.audio-status {
+  flex: 1 0 100%;
+  color: #d3b88a;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: none;
+}
+
+#audio-status:empty {
+  display: none;
 }
 
 .status-indicator {
   width: 0.45rem;
   height: 0.45rem;
+  flex: 0 0 auto;
   border-radius: 50%;
   background: #a5a16b;
   box-shadow: 0 0 0.7rem rgb(165 161 107 / 60%);
@@ -419,6 +476,57 @@ h1 {
   #level-overlay[data-state="main-menu"] .level-actions .level-action {
     max-width: 14rem;
     flex: 0 0 auto;
+  }
+
+  .game-footer {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.75rem 0.5rem;
+  }
+
+  .game-status {
+    position: relative;
+    z-index: 9;
+    margin-right: 0;
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+  }
+
+  .audio-controls {
+    position: fixed;
+    z-index: 11;
+    right: 0.5rem;
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    left: 0.5rem;
+    grid-column: 1 / -1;
+    width: max-content;
+    max-width: calc(100vw - 1rem);
+    margin-inline: auto;
+    padding: 0.45rem;
+    border: 1px solid rgb(190 169 111 / 58%);
+    border-radius: 0.35rem;
+    background: rgb(8 15 17 / 94%);
+    box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 45%);
+    gap: 0.4rem;
+  }
+
+  .audio-control-button,
+  #pause-button {
+    padding: 0.42rem 0.6rem;
+    font-size: 0.65rem;
+  }
+
+  .volume-control {
+    gap: 0.3rem;
+    font-size: 0.64rem;
+  }
+
+  .volume-control input {
+    width: 4.5rem;
+  }
+
+  #pause-button {
+    justify-self: end;
   }
 }
 
