@@ -7,6 +7,7 @@ const LEVEL_ONE_GEAR_TARGET = 2;
 const LEVEL_TWO_GEAR_TARGET = 2;
 const LEVEL_TWO_MAX_PRESSURE = 100;
 const LEVEL_TWO_MAX_COUNTERWEIGHT_DAMAGE = 3;
+const SAFE_GAP_APPROACH_THRESHOLD_SECONDS = 1;
 const GAME_STATES = Object.freeze({
   MAIN_MENU: "main-menu",
   TUTORIAL: "tutorial",
@@ -736,7 +737,7 @@ function renderGame() {
   drawCelebrationGlow();
   drawVisualParticles();
   drawGameHud();
-  drawLevelTwoFeedback();
+  drawGameplayNotifications();
 }
 
 function drawNightSky() {
@@ -2164,18 +2165,72 @@ function activateFlash() {
     }
   });
 
+  const levelProgress = gameState.activeLevel === 1
+    ? gameState.levelOne
+    : gameState.levelTwo;
   gameState.flash.feedback = frozenGears.length > 0
-    ? `${frozenGears.join(" + ")} FROZEN`
+    ? `FLASH ACTIVATED · ${frozenGears.join(" + ")} FROZEN · PROGRESS ${levelProgress.completedGearIds.length}/${levelProgress.requiredGearCount}`
     : safeGapDetected && assemblyMisaligned
-      ? "ASSEMBLY MISALIGNED"
-      : "MISSED THE SAFE GAP";
+      ? "FLASH ACTIVATED · ASSEMBLY MISALIGNED"
+      : "FLASH ACTIVATED · TIMING MISSED";
   gameState.flash.feedbackRemaining = 1.4;
   if (frozenGears.length > 0) {
     playSoundEffect("freeze");
     if (gameState.status === GAME_STATES.PLAYING) {
-      announceScreenReader(`${frozenGears.join(" and ")} successfully frozen.`);
+      announceScreenReader(
+        `${frozenGears.join(" and ")} successfully frozen. Objective progress ${levelProgress.completedGearIds.length} of ${levelProgress.requiredGearCount}.`
+      );
     }
+  } else if (safeGapDetected && assemblyMisaligned) {
+    announceScreenReader("Flash activated, but the assembly did not align.");
+  } else {
+    announceScreenReader("Flash activated. Timing missed; wait for the next safe gap.");
   }
+}
+
+function getTimeUntilSafeWindow(gear) {
+  if (gear.isFrozen || gear.rotationSpeed <= 0) {
+    return Infinity;
+  }
+
+  const fullRotation = Math.PI * 2;
+  const direction = gear.rotationDirection === "clockwise" ? 1 : -1;
+  const angularDistance = direction > 0
+    ? ((gear.safeGapAngle - gear.rotationAngle) % fullRotation + fullRotation) % fullRotation
+    : ((gear.rotationAngle - gear.safeGapAngle) % fullRotation + fullRotation) % fullRotation;
+  const distanceToWindow = Math.max(0, angularDistance - gear.safeAngleTolerance);
+  return distanceToWindow / gear.rotationSpeed;
+}
+
+function getGearApproachStrength(gear) {
+  if (
+    gameState.status !== GAME_STATES.PLAYING ||
+    gear.isFrozen ||
+    gear.isInSafeWindow
+  ) {
+    return 0;
+  }
+
+  const timeUntilSafe = getTimeUntilSafeWindow(gear);
+  if (timeUntilSafe >= SAFE_GAP_APPROACH_THRESHOLD_SECONDS) {
+    return 0;
+  }
+
+  return 1 - timeUntilSafe / SAFE_GAP_APPROACH_THRESHOLD_SECONDS;
+}
+
+function getGearHudStatus(gear) {
+  if (gear.isFrozen) {
+    return "FROZEN";
+  }
+  if (gear.isInSafeWindow) {
+    return "SAFE GAP";
+  }
+  if (getGearApproachStrength(gear) > 0) {
+    return "APPROACHING";
+  }
+
+  return "ROTATING";
 }
 
 function recordGearProgress(gear) {
@@ -2477,6 +2532,15 @@ function drawGear(gear) {
   context.arc(0, 0, isHighlighted ? gear.radius + 3 : rootRadius - 3, 0, Math.PI * 2);
   context.stroke();
 
+  const approachStrength = getGearApproachStrength(gear);
+  if (approachStrength > 0) {
+    context.strokeStyle = `rgba(217, 199, 121, ${approachStrength * 0.5})`;
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.arc(0, 0, gear.radius + 9, 0, Math.PI * 2);
+    context.stroke();
+  }
+
   if (gear.resumeGlowRemaining > 0 && !visualEffects.reducedMotion) {
     const resumeStrength = gear.resumeGlowRemaining / 0.48;
     const radius = gear.radius + 5 + (1 - resumeStrength) * 7;
@@ -2744,7 +2808,9 @@ function drawGameHud() {
     ? 1
     : 1 - gameState.flash.cooldownRemaining / gameState.flash.cooldownDuration;
   const levelProgress = gameState.activeLevel === 1 ? gameState.levelOne : gameState.levelTwo;
-  const pressureRatio = gameState.levelTwo.pressure / gameState.levelTwo.maxPressure;
+  const pressureRatio = gameState.activeLevel === 2
+    ? gameState.levelTwo.pressure / gameState.levelTwo.maxPressure
+    : 0;
   const displayWidth = canvas.getBoundingClientRect().width;
 
   if (displayWidth <= 0) {
@@ -2755,16 +2821,43 @@ function drawGameHud() {
   context.scale(CANVAS_WIDTH / displayWidth, CANVAS_WIDTH / displayWidth);
   const hudWidth = Math.max(0, Math.min(490, displayWidth - 24));
   const hudX = (displayWidth - hudWidth) / 2;
+  const hudRight = hudX + hudWidth - 12;
   const secondColumnX = hudX + hudWidth / 2;
+  const barWidth = Math.max(0, hudWidth - 24);
+  const compactHud = displayWidth <= 520;
+  const hudHeight = compactHud ? 100 : 134;
+  const hudPositions = compactHud
+    ? {
+      title: 19,
+      objective: 31,
+      gear: 45,
+      progress: 58,
+      progressBar: 65,
+      status: 76,
+      pressureBar: 82,
+      cooldownBar: 89,
+      instruction: 99
+    }
+    : {
+      title: 27,
+      objective: 44,
+      gear: 62,
+      progress: 80,
+      progressBar: 88,
+      status: 100,
+      pressureBar: 106,
+      cooldownBar: 116,
+      instruction: 134
+    };
 
   context.fillStyle = "rgba(7, 17, 18, 0.82)";
   context.strokeStyle = "rgba(190, 169, 111, 0.72)";
   context.lineWidth = 1;
-  context.fillRect(hudX, 12, hudWidth, 112);
-  context.strokeRect(hudX, 12, hudWidth, 112);
+  context.fillRect(hudX, 12, hudWidth, hudHeight);
+  context.strokeRect(hudX, 12, hudWidth, hudHeight);
 
   context.fillStyle = "#d8cc9e";
-  context.font = "600 10px Arial, sans-serif";
+  context.font = compactHud ? "600 9px Arial, sans-serif" : "600 10px Arial, sans-serif";
   context.textAlign = "left";
   context.textBaseline = "middle";
   context.fillText(
@@ -2772,76 +2865,118 @@ function drawGameHud() {
       ? "LEVEL 2 · THE FINAL TRIAL"
       : "LEVEL 1 · IMPERIAL TERRACE",
     hudX + 12,
-    27
+    hudPositions.title
   );
 
   context.fillStyle = getGameStatusColor();
   context.textAlign = "right";
-  context.fillText(getHudStatusLabel(), hudX + hudWidth - 12, 27);
+  context.fillText(getHudStatusLabel(), hudRight, hudPositions.title);
+
+  context.fillStyle = "#e7dfc5";
+  context.font = "8px Arial, sans-serif";
+  context.textAlign = "left";
+  context.fillText(
+    gameState.activeLevel === 2
+      ? "OBJECTIVE · Freeze both gears before pressure peaks"
+      : "OBJECTIVE · Freeze both gears at safe gaps",
+    hudX + 12,
+    hudPositions.objective
+  );
 
   gameObjects.gears.forEach(function (gear, index) {
-    const status = gear.isFrozen
-      ? "FROZEN"
-      : gear.isInSafeWindow
-        ? "SAFE GAP"
-        : "ROTATING";
-    context.fillStyle = gear.isFrozen || gear.isInSafeWindow ? "#a5ebc0" : "#b4b8a8";
-    context.font = "9px Arial, sans-serif";
+    const status = getGearHudStatus(gear);
+    context.fillStyle = status === "FROZEN" || status === "SAFE GAP"
+      ? "#a5ebc0"
+      : status === "APPROACHING"
+        ? "#d9bd79"
+        : "#b4b8a8";
+    context.font = compactHud ? "8px Arial, sans-serif" : "9px Arial, sans-serif";
     context.textAlign = "left";
     context.fillText(
       `GEAR ${index + 1} · ${status}`,
       index === 0 ? hudX + 12 : secondColumnX,
-      46
+      hudPositions.gear
     );
   });
 
   context.fillStyle = "#d8cc9e";
-  context.font = "600 9px Arial, sans-serif";
+  context.font = compactHud ? "600 8px Arial, sans-serif" : "600 9px Arial, sans-serif";
   context.textAlign = "left";
   context.fillText(
     `GEARS FROZEN  ${levelProgress.completedGearIds.length}/${levelProgress.requiredGearCount}`,
     hudX + 12,
-    64
+    hudPositions.progress
   );
+  context.textAlign = "right";
+  context.fillText(
+    `ELAPSED ${formatHudElapsedTime(levelProgress.elapsedTime)}`,
+    hudRight,
+    hudPositions.progress
+  );
+
+  const progressSegmentGap = 3;
+  const progressSegmentWidth = levelProgress.requiredGearCount > 0
+    ? Math.max(
+      0,
+      (barWidth - progressSegmentGap * (levelProgress.requiredGearCount - 1)) /
+        levelProgress.requiredGearCount
+    )
+    : 0;
+  for (let index = 0; index < levelProgress.requiredGearCount; index += 1) {
+    const segmentX = hudX + 12 + index * (progressSegmentWidth + progressSegmentGap);
+    context.fillStyle = index < levelProgress.completedGearIds.length
+      ? "#8fdda8"
+      : "rgba(212, 210, 178, 0.22)";
+    context.fillRect(segmentX, hudPositions.progressBar, progressSegmentWidth, 4);
+  }
 
   if (gameState.activeLevel === 2) {
     context.fillStyle = pressureRatio >= 0.7 ? "#e2a076" : "#c6c99f";
-    context.textAlign = "right";
+    context.textAlign = "left";
     context.fillText(
       `PRESSURE ${Math.round(gameState.levelTwo.pressure)}%`,
-      hudX + hudWidth - 12,
-      64
+      hudX + 12,
+      hudPositions.status
+    );
+    context.fillStyle = flashReady ? "#8fdda8" : "#d9bd79";
+    context.textAlign = "right";
+    context.fillText(
+      flashReady ? "FLASH READY · SPACE" : `RECHARGING · ${gameState.flash.cooldownRemaining.toFixed(1)}s`,
+      hudRight,
+      hudPositions.status
     );
     context.fillStyle = "rgba(212, 210, 178, 0.2)";
-    context.fillRect(hudX + 12, 75, Math.max(0, hudWidth - 24), 4);
+    context.fillRect(hudX + 12, hudPositions.pressureBar, barWidth, 4);
     context.fillStyle = pressureRatio >= 0.7 ? "#d27d59" : "#91b27d";
-    context.fillRect(hudX + 12, 75, Math.max(0, hudWidth - 24) * pressureRatio, 4);
-  } else if (gameState.flash.feedback && gameState.flash.feedbackRemaining > 0) {
-    context.fillStyle = gameState.flash.feedback.indexOf("FROZEN") >= 0 ? "#a5ebc0" : "#e2cf96";
-    context.font = "600 9px Arial, sans-serif";
-    context.textAlign = "right";
-    context.fillText(gameState.flash.feedback, hudX + hudWidth - 12, 64);
+    context.fillRect(hudX + 12, hudPositions.pressureBar, barWidth * pressureRatio, 4);
+  } else {
+    context.fillStyle = flashReady ? "#8fdda8" : "#d9bd79";
+    context.textAlign = "left";
+    context.fillText(
+      flashReady ? "FLASH READY · SPACE" : `RECHARGING · ${gameState.flash.cooldownRemaining.toFixed(1)}s`,
+      hudX + 12,
+      hudPositions.status
+    );
   }
 
-  context.fillStyle = flashReady ? "#8fdda8" : "#d9bd79";
-  context.font = "600 9px Arial, sans-serif";
-  context.textAlign = "left";
-  context.fillText(
-    flashReady ? "FLASH READY · SPACE" : `RECHARGING · ${gameState.flash.cooldownRemaining.toFixed(1)}s`,
-    hudX + 12,
-    87
-  );
   context.fillStyle = "rgba(212, 210, 178, 0.2)";
-  context.fillRect(hudX + 12, 98, Math.max(0, hudWidth - 24), 4);
+  context.fillRect(hudX + 12, hudPositions.cooldownBar, barWidth, 4);
   context.fillStyle = flashReady ? "#8fdda8" : "#d9bd79";
-  context.fillRect(hudX + 12, 98, Math.max(0, hudWidth - 24) * cooldownProgress, 4);
+  context.fillRect(hudX + 12, hudPositions.cooldownBar, barWidth * cooldownProgress, 4);
 
   context.fillStyle = "#b9b8a4";
   context.font = "8px Arial, sans-serif";
   context.textAlign = "left";
-  context.fillText(getHudInstruction(), hudX + 12, 114);
+  context.fillText(getHudInstruction(), hudX + 12, hudPositions.instruction);
 
   context.restore();
+}
+
+function formatHudElapsedTime(elapsedSeconds) {
+  const totalSeconds = Math.max(0, Math.floor(elapsedSeconds));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${String(minutes).padStart(2, "0")}:${seconds}`;
 }
 
 function getHudStatusLabel() {
@@ -2912,15 +3047,19 @@ function drawLevelTwoTargetFog() {
   );
 }
 
-function drawLevelTwoFeedback() {
-  if (gameState.activeLevel !== 2) {
-    return;
-  }
-
-  const flashMessage = gameState.flash.feedbackRemaining > 0 ? gameState.flash.feedback : "";
-  const message = flashMessage || (
-    gameState.levelTwo.pressureMessageRemaining > 0 ? gameState.levelTwo.pressureMessage : ""
-  );
+function drawGameplayNotifications() {
+  const flashActive = gameState.flash.feedbackRemaining > 0;
+  const pressureActive =
+    gameState.activeLevel === 2 &&
+    gameState.levelTwo.pressureMessageRemaining > 0;
+  const message = flashActive
+    ? gameState.flash.feedback
+    : pressureActive
+      ? gameState.levelTwo.pressureMessage
+      : "";
+  const remaining = flashActive
+    ? gameState.flash.feedbackRemaining
+    : gameState.levelTwo.pressureMessageRemaining;
   const displayWidth = canvas.getBoundingClientRect().width;
 
   if (!message || displayWidth <= 0) {
@@ -2929,17 +3068,34 @@ function drawLevelTwoFeedback() {
 
   context.save();
   context.scale(CANVAS_WIDTH / displayWidth, CANVAS_WIDTH / displayWidth);
-  const toastWidth = Math.min(300, displayWidth - 32);
+  const toastWidth = Math.min(380, displayWidth - 32);
   const toastX = (displayWidth - toastWidth) / 2;
+  const compactToast = displayWidth <= 520;
+  const toastY = compactToast ? 94 : 154;
+  const toastHeight = compactToast ? 15 : 28;
+  const motionOffset = visualEffects.reducedMotion || compactToast
+    ? 0
+    : Math.min(3, remaining * 2);
+  const opacity = visualEffects.reducedMotion ? 1 : Math.min(1, remaining / 0.25);
+  context.globalAlpha = opacity;
   context.fillStyle = "rgba(7, 17, 18, 0.84)";
   context.strokeStyle = "rgba(190, 169, 111, 0.64)";
-  context.fillRect(toastX, 130, toastWidth, 25);
-  context.strokeRect(toastX, 130, toastWidth, 25);
-  context.fillStyle = flashMessage.indexOf("FROZEN") >= 0 ? "#a5ebc0" : "#e2cf96";
-  context.font = "600 10px Arial, sans-serif";
+  context.fillRect(toastX, toastY + motionOffset, toastWidth, toastHeight);
+  context.strokeRect(toastX, toastY + motionOffset, toastWidth, toastHeight);
+  context.fillStyle = message.indexOf("FROZEN") >= 0
+    ? "#a5ebc0"
+    : message.indexOf("IMPACT") >= 0
+      ? "#e2a076"
+      : "#e2cf96";
+  context.font = compactToast ? "600 8px Arial, sans-serif" : "600 9px Arial, sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(message, displayWidth / 2, 142);
+  context.fillText(
+    message,
+    displayWidth / 2,
+    toastY + toastHeight / 2 + motionOffset,
+    toastWidth - (compactToast ? 12 : 20)
+  );
   context.restore();
 }
 

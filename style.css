@@ -989,6 +989,73 @@ h1 {
   }
 }
 
+#level-overlay[data-state="level-completed"],
+#level-overlay[data-state="victory"] {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgb(91 135 104 / 22%), transparent 58%),
+    rgb(5 12 13 / 82%);
+}
+
+#level-overlay[data-state="game-over"] {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgb(151 91 61 / 18%), transparent 58%),
+    rgb(5 12 13 / 84%);
+}
+
+#level-overlay[data-state="level-completed"] .level-card,
+#level-overlay[data-state="victory"] .level-card,
+#level-overlay[data-state="game-over"] .level-card {
+  animation: result-card-arrive 240ms ease both;
+}
+
+#level-overlay[data-state="level-completed"] .level-card,
+#level-overlay[data-state="victory"] .level-card {
+  border-color: rgb(165 235 192 / 72%);
+}
+
+#level-overlay[data-state="game-over"] .level-card {
+  border-color: rgb(226 160 118 / 72%);
+}
+
+#level-overlay[data-state="level-completed"] .level-kicker,
+#level-overlay[data-state="victory"] .level-kicker,
+#level-overlay[data-state="level-completed"] .level-card h2,
+#level-overlay[data-state="victory"] .level-card h2 {
+  color: #b7e5c4;
+}
+
+#level-overlay[data-state="game-over"] .level-kicker,
+#level-overlay[data-state="game-over"] .level-card h2 {
+  color: #e7ae89;
+}
+
+#level-overlay[data-state="level-completed"] .level-objective,
+#level-overlay[data-state="victory"] .level-objective,
+#level-overlay[data-state="game-over"] .level-objective {
+  max-width: 34rem;
+  margin-inline: auto;
+  color: #eee5ce;
+  line-height: 1.6;
+}
+
+#level-overlay[data-state="level-completed"] .level-instructions,
+#level-overlay[data-state="victory"] .level-instructions,
+#level-overlay[data-state="game-over"] .level-instructions {
+  color: #c5c6b7;
+  line-height: 1.6;
+}
+
+@keyframes result-card-arrive {
+  from {
+    opacity: 0.6;
+    transform: translateY(0.35rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .level-actions > [hidden] {
   display: none;
 }
@@ -997,6 +1064,9 @@ h1 {
   #level-overlay,
   #level-overlay[data-state="main-menu"] .level-action,
   #level-overlay[data-state="tutorial"] .level-card,
+  #level-overlay[data-state="level-completed"] .level-card,
+  #level-overlay[data-state="game-over"] .level-card,
+  #level-overlay[data-state="victory"] .level-card,
   .tutorial-slide-entering,
   .tutorial-progress-step,
   .tutorial-button {
