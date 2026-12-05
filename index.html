@@ -46,15 +46,25 @@
               Press Space at the right moment. Each successful freeze lasts 2.5 seconds.
               Press Enter or use the button below to begin.
             </p>
-            <button class="level-action" id="level-action" type="button">Begin Level</button>
-            <button
-              class="level-action level-action-secondary"
-              id="level-secondary-action"
-              type="button"
-              hidden
-            >
-              Play Level 2
-            </button>
+            <div class="level-actions">
+              <button class="level-action" id="level-action" type="button">Start Level 1</button>
+              <button
+                class="level-action level-action-secondary"
+                id="level-secondary-action"
+                type="button"
+                hidden
+              >
+                Level 2 (Complete Level 1)
+              </button>
+              <button
+                class="level-action level-action-tertiary"
+                id="level-tertiary-action"
+                type="button"
+                hidden
+              >
+                Main Menu
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -62,6 +72,7 @@
       <footer class="game-footer">
         <span class="status-indicator" aria-hidden="true"></span>
         <p>Garden grounds · Nightfall</p>
+        <button id="pause-button" type="button" hidden>Pause</button>
       </footer>
     </main>
   </body>

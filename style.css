@@ -110,10 +110,15 @@ h1 {
   padding: clamp(1rem, 4vw, 2.5rem);
   background: rgb(5 12 13 / 76%);
   backdrop-filter: blur(3px);
+  opacity: 1;
+  transition: opacity 180ms ease, visibility 180ms ease;
 }
 
 #level-overlay[hidden] {
-  display: none;
+  display: grid;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .level-card {
@@ -155,9 +160,18 @@ h1 {
   font: 0.86rem/1.55 Arial, sans-serif;
 }
 
-.level-action {
-  min-width: 9.5rem;
+.level-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
   margin-top: 1.25rem;
+}
+
+.level-action {
+  flex: 1 1 9.5rem;
+  max-width: 14rem;
+  min-width: 9.5rem;
   padding: 0.75rem 1.2rem;
   border: 1px solid #c7b77e;
   border-radius: 0.25rem;
@@ -179,7 +193,6 @@ h1 {
 }
 
 .level-action-secondary {
-  margin-left: 0.55rem;
   border-color: rgb(190 169 111 / 58%);
   background: #182624;
   color: #c3c4ad;
@@ -187,6 +200,16 @@ h1 {
 
 .level-action-secondary:hover {
   background: #253832;
+}
+
+.level-action-tertiary {
+  border-color: rgb(190 169 111 / 38%);
+  background: #111d1d;
+  color: #c3c4ad;
+}
+
+.level-action-tertiary:hover {
+  background: #1d2b28;
 }
 
 #game-canvas {
@@ -211,6 +234,27 @@ h1 {
 
 .game-footer p {
   margin: 0;
+}
+
+#pause-button {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid rgb(190 169 111 / 58%);
+  border-radius: 0.25rem;
+  background: #182624;
+  color: #e7dfc5;
+  cursor: pointer;
+  font: 600 0.72rem/1.2 Arial, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#pause-button:hover {
+  background: #253832;
+}
+
+#pause-button:focus-visible {
+  outline: 2px solid #e8ddb8;
+  outline-offset: 3px;
 }
 
 .status-indicator {
@@ -238,13 +282,34 @@ h1 {
     border-radius: 0.25rem;
   }
 
+  #level-overlay {
+    position: fixed;
+    z-index: 10;
+  }
+
+  .level-card {
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+  }
+
   .level-action {
     display: block;
     width: min(100%, 14rem);
     margin-inline: auto;
+    flex: 0 0 auto;
   }
 
-  .level-action-secondary {
-    margin-top: 0.65rem;
+  .level-actions {
+    flex-direction: column;
+  }
+}
+
+.level-actions > [hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #level-overlay {
+    transition: none;
   }
 }
