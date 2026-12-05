@@ -135,6 +135,7 @@ let levelSecondaryActionButton;
 let levelTertiaryActionButton;
 let statisticsButton;
 let pauseButton;
+let gameAnnouncements;
 let musicToggleButton;
 let muteToggleButton;
 let volumeSlider;
@@ -151,6 +152,7 @@ let tutorialStartButton;
 let tutorialSkipButton;
 let tutorialMenuButton;
 let statisticsContent;
+let statisticsTitle;
 let statisticsGamesStarted;
 let statisticsCompletions;
 let statisticsLevelOneCompletions;
@@ -168,6 +170,7 @@ let activeSoundEffectVoices = 0;
 let gameStatistics = null;
 let statisticsRunLevel = null;
 let statisticsRunCompletionRecorded = false;
+let announcementTimer = null;
 
 const audioSettings = {
   musicEnabled: false,
@@ -334,6 +337,7 @@ function initializeGame() {
   levelTertiaryActionButton = document.getElementById("level-tertiary-action");
   statisticsButton = document.getElementById("statistics-open-button");
   pauseButton = document.getElementById("pause-button");
+  gameAnnouncements = document.getElementById("game-announcements");
   musicToggleButton = document.getElementById("music-toggle");
   muteToggleButton = document.getElementById("mute-toggle");
   volumeSlider = document.getElementById("audio-volume");
@@ -350,6 +354,7 @@ function initializeGame() {
   tutorialSkipButton = document.getElementById("tutorial-skip");
   tutorialMenuButton = document.getElementById("tutorial-menu");
   statisticsContent = document.getElementById("statistics-content");
+  statisticsTitle = document.getElementById("statistics-title");
   statisticsGamesStarted = document.getElementById("statistics-games-started");
   statisticsCompletions = document.getElementById("statistics-completions");
   statisticsLevelOneCompletions = document.getElementById("statistics-level-one-completions");
@@ -360,12 +365,12 @@ function initializeGame() {
 
   if (!levelOverlay || !levelDialog || !levelKicker || !levelTitle || !levelObjective || !levelInstructions ||
       !levelActionButton || !levelSecondaryActionButton || !levelTertiaryActionButton ||
-      !statisticsButton || !pauseButton ||
+      !statisticsButton || !pauseButton || !gameAnnouncements ||
       !musicToggleButton || !muteToggleButton || !volumeSlider || !audioStatus ||
       !tutorialContent || !tutorialStepCount || !tutorialProgress || !tutorialSlide ||
       !tutorialTitle || !tutorialBody || !tutorialPreviousButton || !tutorialNextButton ||
       !tutorialStartButton || !tutorialSkipButton || !tutorialMenuButton ||
-      !statisticsContent || !statisticsGamesStarted || !statisticsCompletions ||
+      !statisticsContent || !statisticsTitle || !statisticsGamesStarted || !statisticsCompletions ||
       !statisticsLevelOneCompletions || !statisticsLevelOneBestTime ||
       !statisticsLevelTwoCompletions || !statisticsLevelTwoBestTime ||
       !resetStatisticsButton) {
@@ -401,6 +406,61 @@ function initializeGame() {
   gameState.isRunning = true;
   gameState.lastFrameTime = performance.now();
   gameState.animationFrameId = requestAnimationFrame(gameLoop);
+}
+
+function announceScreenReader(message) {
+  if (!gameAnnouncements) {
+    return;
+  }
+
+  window.clearTimeout(announcementTimer);
+  gameAnnouncements.textContent = "";
+  announcementTimer = window.setTimeout(function () {
+    gameAnnouncements.textContent = message;
+    announcementTimer = null;
+  }, 40);
+}
+
+function announceGameState(previousStatus, nextStatus) {
+  if (nextStatus === GAME_STATES.TUTORIAL) {
+    announceScreenReader("How to Play tutorial opened. Use Left and Right Arrow keys to change steps.");
+  } else if (nextStatus === GAME_STATES.STATISTICS) {
+    announceScreenReader("Game statistics. Use Tab to review records and actions.");
+  } else if (nextStatus === GAME_STATES.LEVEL_INTRODUCTION) {
+    announceScreenReader(`Level ${gameState.activeLevel} introduction.`);
+  } else if (nextStatus === GAME_STATES.READY) {
+    announceScreenReader(`Level ${gameState.activeLevel} ready.`);
+  } else if (nextStatus === GAME_STATES.PLAYING) {
+    announceScreenReader(
+      previousStatus === GAME_STATES.PAUSED
+        ? `Level ${gameState.activeLevel} resumed.`
+        : `Level ${gameState.activeLevel} started.`
+    );
+  } else if (nextStatus === GAME_STATES.PAUSED) {
+    announceScreenReader("Game paused.");
+  } else if (nextStatus === GAME_STATES.LEVEL_COMPLETED) {
+    announceScreenReader("Level 1 completed.");
+  } else if (nextStatus === GAME_STATES.GAME_OVER) {
+    announceScreenReader("Level 2 failed.");
+  } else if (nextStatus === GAME_STATES.VICTORY) {
+    announceScreenReader("Victory. Both levels completed.");
+  } else if (nextStatus === GAME_STATES.MAIN_MENU) {
+    announceScreenReader("Main menu.");
+  }
+}
+
+function focusStateTarget(status) {
+  if (status === GAME_STATES.PLAYING) {
+    canvas.focus();
+  } else if (status === GAME_STATES.TUTORIAL) {
+    tutorialNextButton.focus();
+  } else if (status === GAME_STATES.STATISTICS) {
+    statisticsTitle.focus();
+  } else if (status === GAME_STATES.READY) {
+    levelTitle.focus();
+  } else if (!levelActionButton.hidden) {
+    levelActionButton.focus();
+  }
 }
 
 function createDefaultGameStatistics() {
@@ -578,6 +638,7 @@ function resetGameStatistics() {
   gameStatistics = createDefaultGameStatistics();
   saveGameStatistics();
   renderGameStatistics();
+  announceScreenReader("Statistics reset.");
 }
 
 function gameLoop(timestamp) {
@@ -1140,7 +1201,6 @@ function initializeLevelTwo() {
   resetCounterweights();
   resetVisualEffects();
   transitionTo(GAME_STATES.LEVEL_INTRODUCTION);
-  levelActionButton.focus();
 }
 
 function transitionTo(nextStatus) {
@@ -1149,6 +1209,7 @@ function transitionTo(nextStatus) {
     throw new Error(`Invalid game-state transition: ${gameState.status} -> ${nextStatus}`);
   }
 
+  const previousStatus = gameState.status;
   gameState.status = nextStatus;
   if (
     nextStatus === GAME_STATES.PAUSED ||
@@ -1180,6 +1241,8 @@ function transitionTo(nextStatus) {
   }
   renderLevelOverlay();
   renderAudioControls();
+  announceGameState(previousStatus, nextStatus);
+  focusStateTarget(nextStatus);
 }
 
 function initializeMainMenu() {
@@ -1189,7 +1252,6 @@ function initializeMainMenu() {
   resetCounterweights();
   resetVisualEffects();
   transitionTo(GAME_STATES.MAIN_MENU);
-  levelActionButton.focus();
 }
 
 function resetGearAssembly() {
@@ -1413,6 +1475,7 @@ function renderLevelOverlay() {
         : "level-title"
   );
   levelOverlay.hidden = status === "playing";
+  canvas.tabIndex = status === GAME_STATES.PLAYING ? 0 : -1;
   tutorialContent.hidden = status !== GAME_STATES.TUTORIAL;
   statisticsContent.hidden = status !== GAME_STATES.STATISTICS;
   statisticsButton.hidden = status !== GAME_STATES.MAIN_MENU;
@@ -1532,7 +1595,6 @@ function openTutorial() {
 
   gameState.tutorialStep = 0;
   transitionTo(GAME_STATES.TUTORIAL);
-  tutorialNextButton.focus();
 }
 
 function renderTutorialStep() {
@@ -1542,12 +1604,24 @@ function renderTutorialStep() {
     throw new Error(`Unknown tutorial step: ${stepIndex}`);
   }
 
+  const focusedTutorialButton = document.activeElement;
+  const isFinalStep = stepIndex === TUTORIAL_STEPS.length - 1;
   tutorialStepCount.textContent = `${stepIndex + 1} / ${TUTORIAL_STEPS.length}`;
   tutorialTitle.textContent = step.title;
   tutorialBody.textContent = step.body;
   tutorialPreviousButton.disabled = stepIndex === 0;
-  tutorialNextButton.hidden = stepIndex === TUTORIAL_STEPS.length - 1;
-  tutorialStartButton.hidden = stepIndex !== TUTORIAL_STEPS.length - 1;
+  tutorialNextButton.hidden = isFinalStep;
+  tutorialStartButton.hidden = !isFinalStep;
+  if (focusedTutorialButton === tutorialNextButton && isFinalStep) {
+    tutorialStartButton.focus();
+  } else if (focusedTutorialButton === tutorialStartButton && !isFinalStep) {
+    tutorialNextButton.focus();
+  } else if (
+    focusedTutorialButton === tutorialPreviousButton &&
+    stepIndex === 0
+  ) {
+    tutorialNextButton.focus();
+  }
 
   tutorialProgress.querySelectorAll("[data-step]").forEach(function (button) {
     const isCurrentStep = Number(button.dataset.step) === stepIndex;
@@ -1603,7 +1677,14 @@ function handleTutorialProgressClick(event) {
 }
 
 function returnToMainMenu() {
-  if (gameState.status === GAME_STATES.TUTORIAL) {
+  if (
+    gameState.status === GAME_STATES.TUTORIAL ||
+    gameState.status === GAME_STATES.STATISTICS ||
+    gameState.status === GAME_STATES.LEVEL_INTRODUCTION ||
+    gameState.status === GAME_STATES.LEVEL_COMPLETED ||
+    gameState.status === GAME_STATES.GAME_OVER ||
+    gameState.status === GAME_STATES.VICTORY
+  ) {
     initializeMainMenu();
   }
 }
@@ -1939,13 +2020,53 @@ function playSoundPattern(pattern) {
 }
 
 function handleKeyDown(event) {
-  if (event.code === "KeyP" || event.code === "Escape") {
+  if (event.code === "KeyP") {
     event.preventDefault();
     if (!event.repeat) {
       if (gameState.status === GAME_STATES.PLAYING) {
         pauseGame();
       } else if (gameState.status === GAME_STATES.PAUSED) {
         resumeGame();
+      }
+    }
+    return;
+  }
+
+  if (event.code === "Escape") {
+    if (event.repeat) {
+      return;
+    }
+
+    if (gameState.status === GAME_STATES.PLAYING) {
+      event.preventDefault();
+      pauseGame();
+    } else if (gameState.status === GAME_STATES.PAUSED) {
+      event.preventDefault();
+      resumeGame();
+    } else if (
+      gameState.status === GAME_STATES.TUTORIAL ||
+      gameState.status === GAME_STATES.STATISTICS ||
+      gameState.status === GAME_STATES.LEVEL_INTRODUCTION ||
+      gameState.status === GAME_STATES.LEVEL_COMPLETED ||
+      gameState.status === GAME_STATES.GAME_OVER ||
+      gameState.status === GAME_STATES.VICTORY
+    ) {
+      event.preventDefault();
+      returnToMainMenu();
+    }
+    return;
+  }
+
+  if (
+    gameState.status === GAME_STATES.TUTORIAL &&
+    (event.code === "ArrowLeft" || event.code === "ArrowRight")
+  ) {
+    event.preventDefault();
+    if (!event.repeat) {
+      if (event.code === "ArrowLeft") {
+        showPreviousTutorialStep();
+      } else {
+        showNextTutorialStep();
       }
     }
     return;
@@ -1990,7 +2111,12 @@ function handleKeyDown(event) {
 
 function handleKeyUp(event) {
   if (event.code === "Space") {
-    event.preventDefault();
+    if (
+      !(event.target instanceof HTMLButtonElement) &&
+      !(event.target instanceof HTMLInputElement)
+    ) {
+      event.preventDefault();
+    }
     gameState.input.spaceHeld = false;
   }
 }
@@ -2046,6 +2172,9 @@ function activateFlash() {
   gameState.flash.feedbackRemaining = 1.4;
   if (frozenGears.length > 0) {
     playSoundEffect("freeze");
+    if (gameState.status === GAME_STATES.PLAYING) {
+      announceScreenReader(`${frozenGears.join(" and ")} successfully frozen.`);
+    }
   }
 }
 

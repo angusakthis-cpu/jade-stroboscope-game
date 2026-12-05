@@ -9,6 +9,32 @@
   box-sizing: border-box;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+h2[tabindex="-1"]:focus-visible,
+h3[tabindex="-1"]:focus-visible {
+  outline: 3px solid #f0df9e;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px #14211d, 0 0 0 5px #8fd5a3;
+}
+
+canvas:focus-visible {
+  outline: 3px solid #f0df9e;
+  outline-offset: -5px;
+  box-shadow: inset 0 0 0 3px #8fd5a3;
+}
+
 body {
   min-width: 320px;
   min-height: 100vh;
@@ -187,11 +213,6 @@ h1 {
 
 .level-action:hover {
   background: linear-gradient(180deg, #87966b, #5c7559);
-}
-
-.level-action:focus-visible {
-  outline: 2px solid #e8ddb8;
-  outline-offset: 3px;
 }
 
 .level-action-secondary {
@@ -549,13 +570,6 @@ h1 {
   box-shadow: 0 0 0.75rem rgb(190 169 111 / 35%);
 }
 
-.tutorial-progress-step:focus-visible,
-.tutorial-button:focus-visible,
-.tutorial-text-button:focus-visible {
-  outline: 2px solid #e8ddb8;
-  outline-offset: 3px;
-}
-
 .tutorial-slide {
   min-height: 7rem;
   padding: 0.85rem 1rem 0.95rem;
@@ -669,7 +683,7 @@ h1 {
 .tutorial-button:disabled {
   border-color: rgb(190 169 111 / 25%);
   background: #182321;
-  color: #777f73;
+  color: #a7ad9f;
   cursor: not-allowed;
 }
 
@@ -781,13 +795,6 @@ h1 {
 .audio-control-button:hover:not(:disabled),
 #pause-button:hover {
   background: #253832;
-}
-
-.audio-control-button:focus-visible,
-#pause-button:focus-visible,
-.volume-control input:focus-visible {
-  outline: 2px solid #e8ddb8;
-  outline-offset: 3px;
 }
 
 .audio-control-button:disabled {

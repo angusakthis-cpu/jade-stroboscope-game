@@ -24,22 +24,30 @@
           id="game-canvas"
           width="1000"
           height="600"
-          aria-label="Jade Stroboscope game scene"
+          tabindex="-1"
+          aria-label="Jade Stroboscope playfield"
+          aria-describedby="game-accessibility-help"
         >
           Your browser does not support the HTML canvas element.
         </canvas>
+        <p id="game-accessibility-help" class="visually-hidden">
+          During gameplay, press Space to flash and P or Escape to pause or resume.
+          When a level starts, focus moves to the playfield so gameplay keys do not
+          activate nearby buttons.
+          Use Tab and Shift plus Tab to reach menus and audio controls. In the tutorial,
+          use Left and Right Arrow keys to change steps. Escape closes the tutorial,
+          statistics, introduction, or result screen.
+        </p>
 
         <div class="level-overlay" id="level-overlay">
           <div
             class="level-card"
             id="level-dialog"
             role="dialog"
-            aria-modal="true"
             aria-labelledby="level-title"
-            aria-live="polite"
           >
             <p class="level-kicker" id="level-kicker">LEVEL 1 · IMPERIAL TERRACE</p>
-            <h2 id="level-title">Level 1 – Imperial Terrace</h2>
+            <h2 id="level-title" tabindex="-1">Level 1 – Imperial Terrace</h2>
             <p class="level-objective" id="level-objective">
               Freeze both gears by flashing when each one reaches its safe gap.
             </p>
@@ -50,8 +58,13 @@
             <section class="tutorial-content" id="tutorial-content" hidden aria-labelledby="tutorial-title">
               <header class="tutorial-header">
                 <p class="tutorial-kicker">A FIELD GUIDE TO THE GARDEN</p>
-                <p class="tutorial-step-count" id="tutorial-step-count" aria-live="polite">1 / 5</p>
-                <div class="tutorial-progress" id="tutorial-progress" role="group" aria-label="Choose a tutorial step">
+                <p class="tutorial-step-count" id="tutorial-step-count">1 / 5</p>
+                <div
+                  class="tutorial-progress"
+                  id="tutorial-progress"
+                  role="group"
+                  aria-label="Choose a tutorial step. Use Left and Right Arrow keys to move between steps."
+                >
                   <button class="tutorial-progress-step" type="button" data-step="0" aria-label="Step 1: Game Objective"></button>
                   <button class="tutorial-progress-step" type="button" data-step="1" aria-label="Step 2: Understanding the Gears"></button>
                   <button class="tutorial-progress-step" type="button" data-step="2" aria-label="Step 3: Stroboscope Flash"></button>
@@ -59,7 +72,13 @@
                   <button class="tutorial-progress-step" type="button" data-step="4" aria-label="Step 5: Level Differences"></button>
                 </div>
               </header>
-              <article class="tutorial-slide" id="tutorial-slide" tabindex="-1" aria-live="polite">
+              <article
+                class="tutorial-slide"
+                id="tutorial-slide"
+                tabindex="-1"
+                aria-live="polite"
+                aria-atomic="true"
+              >
                 <h3 id="tutorial-title">Game Objective</h3>
                 <p id="tutorial-body"></p>
               </article>
@@ -69,6 +88,7 @@
                   <li><kbd>Space</kbd><span>Flash while playing</span></li>
                   <li><kbd>P</kbd> / <kbd>Esc</kbd><span>Pause or resume</span></li>
                   <li><kbd>Enter</kbd><span>Start or replay from menu, intro, and result screens</span></li>
+                  <li><kbd>←</kbd> / <kbd>→</kbd><span>Move between tutorial steps</span></li>
                   <li><span class="tutorial-mouse-icon" aria-hidden="true">Mouse</span><span>Click menu, pause, and audio controls; gameplay uses the keyboard</span></li>
                 </ul>
               </section>
@@ -89,7 +109,7 @@
               aria-labelledby="statistics-title"
             >
               <p class="statistics-kicker">RECORDS OF THE GARDEN</p>
-              <h3 id="statistics-title">Game Statistics</h3>
+              <h3 id="statistics-title" tabindex="-1">Game Statistics</h3>
               <dl class="statistics-summary">
                 <div>
                   <dt>Total games started</dt>
@@ -197,6 +217,13 @@
         </div>
         <button id="pause-button" type="button" hidden>Pause</button>
       </footer>
+      <div
+        id="game-announcements"
+        class="visually-hidden"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
     </main>
   </body>
 </html>
