@@ -115,6 +115,22 @@ const TUTORIAL_STEPS = Object.freeze([
     body: "Level 1 is an introduction to the imperial terrace and its two basic gear-and-stroboscope challenges. Level 2 is the high-pressure finale: moving, cracking stone counterweights raise the danger, while pressure increases fog and makes timing more demanding."
   }
 ]);
+const LEVEL_INTRODUCTIONS = Object.freeze({
+  1: {
+    subtitle: "Moonlight settles over the terrace as the old jade tablet stirs back to life.",
+    details: [
+      "The tablet's twin shutter discs release a brief stroboscope pulse.",
+      "Watch each gear's safe-gap signal and freeze both gears with a well-timed flash."
+    ]
+  },
+  2: {
+    subtitle: "The garden's final mechanism wakes beneath a low, rolling bank of fog.",
+    details: [
+      "Moving stone counterweights cross the terrace; their impacts crack the stone and raise pressure.",
+      "Thickening fog challenges visibility. Freeze both gears before the pressure overwhelms the garden."
+    ]
+  }
+});
 const MAX_SIMULTANEOUS_SOUND_EFFECTS = 8;
 const MUSIC_NOTES = [392, 523.25, 587.33, 523.25, 440, 523.25];
 const SOUND_EFFECTS = Object.freeze({
@@ -138,6 +154,10 @@ const SOUND_EFFECTS = Object.freeze({
     { frequency: 392, duration: 0.3, volume: 0.2, waveform: "triangle" },
     { frequency: 311.13, delay: 0.14, duration: 0.35, volume: 0.2, waveform: "triangle" },
     { frequency: 233.08, delay: 0.28, duration: 0.48, volume: 0.22, waveform: "triangle" }
+  ],
+  transition: [
+    { frequency: 659.25, duration: 0.2, volume: 0.12, waveform: "sine" },
+    { frequency: 880, delay: 0.1, duration: 0.26, volume: 0.09, waveform: "sine" }
   ]
 });
 const MAX_VISUAL_PARTICLES = 96;
@@ -180,6 +200,16 @@ let levelKicker;
 let levelTitle;
 let levelObjective;
 let levelInstructions;
+let levelIntroStory;
+let levelIntroSubtitle;
+let levelIntroDetailOne;
+let levelIntroDetailTwo;
+let resultDetails;
+let resultDetailsTitle;
+let resultStatLabels = [];
+let resultStatValues = [];
+let resultAchievements;
+let resultAchievementList;
 let levelActionButton;
 let levelSecondaryActionButton;
 let levelTertiaryActionButton;
@@ -230,6 +260,7 @@ let gameStatistics = null;
 let achievementData = null;
 let achievementNotificationQueue = [];
 let achievementNotificationActive = false;
+let recentlyUnlockedAchievementIds = [];
 let statisticsRunLevel = null;
 let statisticsRunCompletionRecorded = false;
 let announcementTimer = null;
@@ -394,6 +425,26 @@ function initializeGame() {
   levelTitle = document.getElementById("level-title");
   levelObjective = document.getElementById("level-objective");
   levelInstructions = document.getElementById("level-instructions");
+  levelIntroStory = document.getElementById("level-intro-story");
+  levelIntroSubtitle = document.getElementById("level-intro-subtitle");
+  levelIntroDetailOne = document.getElementById("level-intro-detail-one");
+  levelIntroDetailTwo = document.getElementById("level-intro-detail-two");
+  resultDetails = document.getElementById("result-details");
+  resultDetailsTitle = document.getElementById("result-details-title");
+  resultStatLabels = [
+    document.getElementById("result-stat-label-one"),
+    document.getElementById("result-stat-label-two"),
+    document.getElementById("result-stat-label-three"),
+    document.getElementById("result-stat-label-four")
+  ];
+  resultStatValues = [
+    document.getElementById("result-stat-value-one"),
+    document.getElementById("result-stat-value-two"),
+    document.getElementById("result-stat-value-three"),
+    document.getElementById("result-stat-value-four")
+  ];
+  resultAchievements = document.getElementById("result-achievements");
+  resultAchievementList = document.getElementById("result-achievement-list");
   levelActionButton = document.getElementById("level-action");
   levelSecondaryActionButton = document.getElementById("level-secondary-action");
   levelTertiaryActionButton = document.getElementById("level-tertiary-action");
@@ -435,6 +486,12 @@ function initializeGame() {
   achievementToastDescription = document.getElementById("achievement-toast-description");
 
   if (!levelOverlay || !levelDialog || !levelKicker || !levelTitle || !levelObjective || !levelInstructions ||
+      !levelIntroStory || !levelIntroSubtitle || !levelIntroDetailOne || !levelIntroDetailTwo ||
+      !resultDetails || !resultDetailsTitle || resultStatLabels.some(function (element) {
+        return !element;
+      }) || resultStatValues.some(function (element) {
+        return !element;
+      }) || !resultAchievements || !resultAchievementList ||
       !levelActionButton || !levelSecondaryActionButton || !levelTertiaryActionButton ||
       !statisticsButton || !pauseButton || !gameAnnouncements ||
       !achievementsButton || !achievementsContent || !achievementsTitle ||
@@ -505,7 +562,8 @@ function announceGameState(previousStatus, nextStatus) {
   } else if (nextStatus === GAME_STATES.ACHIEVEMENTS) {
     announceScreenReader("Game achievements. Review unlocked honours and remaining milestones.");
   } else if (nextStatus === GAME_STATES.LEVEL_INTRODUCTION) {
-    announceScreenReader(`Level ${gameState.activeLevel} introduction.`);
+    const introduction = LEVEL_INTRODUCTIONS[gameState.activeLevel];
+    announceScreenReader(`Level ${gameState.activeLevel} introduction. ${introduction.subtitle}`);
   } else if (nextStatus === GAME_STATES.READY) {
     announceScreenReader(`Level ${gameState.activeLevel} ready.`);
   } else if (nextStatus === GAME_STATES.PLAYING) {
@@ -517,11 +575,27 @@ function announceGameState(previousStatus, nextStatus) {
   } else if (nextStatus === GAME_STATES.PAUSED) {
     announceScreenReader("Game paused.");
   } else if (nextStatus === GAME_STATES.LEVEL_COMPLETED) {
-    announceScreenReader("Level 1 completed.");
+    const earnedHonours = getRecentlyUnlockedAchievements().map(function (achievement) {
+      return achievement.title;
+    });
+    const honoursMessage = earnedHonours.length > 0
+      ? `New honours: ${earnedHonours.join(", ")}.`
+      : "No new honours were earned this trial.";
+    announceScreenReader(
+      `Level 1 completed in ${formatCompletionTime(gameState.levelOne.elapsedTime)}. ${honoursMessage} Continue to Level 2 is ready.`
+    );
   } else if (nextStatus === GAME_STATES.GAME_OVER) {
     announceScreenReader("Level 2 failed.");
   } else if (nextStatus === GAME_STATES.VICTORY) {
-    announceScreenReader("Victory. Both levels completed.");
+    const earnedHonours = getRecentlyUnlockedAchievements().map(function (achievement) {
+      return achievement.title;
+    });
+    const honoursMessage = earnedHonours.length > 0
+      ? `New honours: ${earnedHonours.join(", ")}.`
+      : "Journey Complete.";
+    announceScreenReader(
+      `Victory. Final trial time ${formatCompletionTime(gameState.levelTwo.elapsedTime)}. ${honoursMessage}`
+    );
   } else if (nextStatus === GAME_STATES.MAIN_MENU) {
     announceScreenReader("Main menu.");
   }
@@ -530,14 +604,14 @@ function announceGameState(previousStatus, nextStatus) {
 function focusStateTarget(status) {
   if (status === GAME_STATES.PLAYING) {
     canvas.focus();
+  } else if (status === GAME_STATES.LEVEL_INTRODUCTION || status === GAME_STATES.READY) {
+    levelTitle.focus();
   } else if (status === GAME_STATES.TUTORIAL) {
     tutorialNextButton.focus();
   } else if (status === GAME_STATES.STATISTICS) {
     statisticsTitle.focus();
   } else if (status === GAME_STATES.ACHIEVEMENTS) {
     achievementsTitle.focus();
-  } else if (status === GAME_STATES.READY) {
-    levelTitle.focus();
   } else if (!levelActionButton.hidden) {
     levelActionButton.focus();
   }
@@ -714,6 +788,7 @@ function beginStatisticsRun(level) {
   gameStatistics.totalGamesStarted = incrementStatisticsCount(gameStatistics.totalGamesStarted);
   statisticsRunLevel = level;
   statisticsRunCompletionRecorded = false;
+  recentlyUnlockedAchievementIds = [];
   saveGameStatistics();
 }
 
@@ -904,10 +979,29 @@ function unlockAchievement(achievementId) {
   }
 
   achievementData.unlockedIds.push(achievementId);
+  if (
+    gameState.status === GAME_STATES.PLAYING &&
+    recentlyUnlockedAchievementIds.indexOf(achievementId) === -1
+  ) {
+    recentlyUnlockedAchievementIds.push(achievementId);
+  }
   saveAchievementData();
   renderAchievements();
   queueAchievementNotification(achievement);
   return true;
+}
+
+function getRecentlyUnlockedAchievements() {
+  return recentlyUnlockedAchievementIds.map(function (achievementId) {
+    const achievement = ACHIEVEMENT_DEFINITIONS.find(function (item) {
+      return item.id === achievementId;
+    });
+    if (!achievement) {
+      throw new Error(`Unknown achievement: ${achievementId}`);
+    }
+
+    return achievement;
+  });
 }
 
 function recordAchievementGearFreeze(level, gear) {
@@ -1610,6 +1704,13 @@ function transitionTo(nextStatus) {
   } else if (nextStatus === GAME_STATES.GAME_OVER) {
     playSoundEffect("gameOver");
   }
+  if (
+    nextStatus === GAME_STATES.LEVEL_INTRODUCTION ||
+    nextStatus === GAME_STATES.PAUSED ||
+    (previousStatus === GAME_STATES.PAUSED && nextStatus === GAME_STATES.PLAYING)
+  ) {
+    playSoundEffect("transition");
+  }
 
   if (nextStatus !== GAME_STATES.PLAYING) {
     gameState.input.spaceHeld = false;
@@ -1841,6 +1942,11 @@ function failLevelTwo(reason) {
 function renderLevelOverlay() {
   const status = gameState.status;
   levelOverlay.dataset.state = status;
+  levelOverlay.classList.remove("is-transitioning");
+  if (status !== GAME_STATES.PLAYING) {
+    void levelOverlay.offsetWidth;
+    levelOverlay.classList.add("is-transitioning");
+  }
   levelDialog.setAttribute(
     "aria-labelledby",
     status === GAME_STATES.TUTORIAL
@@ -1856,6 +1962,12 @@ function renderLevelOverlay() {
   tutorialContent.hidden = status !== GAME_STATES.TUTORIAL;
   statisticsContent.hidden = status !== GAME_STATES.STATISTICS;
   achievementsContent.hidden = status !== GAME_STATES.ACHIEVEMENTS;
+  levelIntroStory.hidden = status !== GAME_STATES.LEVEL_INTRODUCTION;
+  resultDetails.hidden =
+    status !== GAME_STATES.LEVEL_COMPLETED && status !== GAME_STATES.VICTORY;
+  resultAchievements.hidden =
+    status !== GAME_STATES.LEVEL_COMPLETED &&
+    status !== GAME_STATES.VICTORY;
   statisticsButton.hidden = status !== GAME_STATES.MAIN_MENU;
   achievementsButton.hidden = status !== GAME_STATES.MAIN_MENU;
   levelActionButton.hidden = true;
@@ -1930,8 +2042,11 @@ function renderLevelOverlay() {
     levelTitle.textContent = "Level 1 Complete";
     levelObjective.textContent =
       `Both gears secured: ${gameState.levelOne.completedGearIds.length}/${gameState.levelOne.requiredGearCount}.`;
-    levelInstructions.textContent = "The imperial terrace is safe. Continue to the finale or replay this level.";
-    setOverlayActions("Replay Level 1", "Continue to Level 2", "Main Menu");
+    levelInstructions.textContent = recentlyUnlockedAchievementIds.length > 0
+      ? "The imperial terrace is safe. Your completion record and newly earned honours are below."
+      : "The imperial terrace is safe. Review your completion record below.";
+    renderCompletionExperience(status);
+    setOverlayActions("Continue to Level 2", "Replay Level 1", "Main Menu");
     return;
   }
 
@@ -1949,12 +2064,22 @@ function renderLevelOverlay() {
     levelTitle.textContent = "Jade Stroboscope Complete";
     levelObjective.textContent =
       `Both gears secured: ${gameState.levelTwo.completedGearIds.length}/${gameState.levelTwo.requiredGearCount}.`;
-    levelInstructions.textContent = "The terrace held. Replay the final trial or return to the main menu.";
+    levelInstructions.textContent = "The terrace has endured. Journey Complete is yours; review your final records below.";
+    renderCompletionExperience(status);
     setOverlayActions("Replay Level 2", "Main Menu", null);
   }
 }
 
 function renderLevelIntroduction() {
+  const introduction = LEVEL_INTRODUCTIONS[gameState.activeLevel];
+  if (!introduction) {
+    throw new Error(`Unknown level introduction: ${gameState.activeLevel}`);
+  }
+
+  levelIntroSubtitle.textContent = introduction.subtitle;
+  levelIntroDetailOne.textContent = introduction.details[0];
+  levelIntroDetailTwo.textContent = introduction.details[1];
+
   if (gameState.activeLevel === 1) {
     levelKicker.textContent = "LEVEL 1 · IMPERIAL TERRACE";
     levelTitle.textContent = "Level 1 – Imperial Terrace";
@@ -1973,6 +2098,64 @@ function renderLevelIntroduction() {
   levelInstructions.textContent =
     "Press Space at a SAFE GAP. Counterweight impacts add damage; rising pressure speeds gears and narrows safe windows. Press Enter or begin below.";
   setOverlayActions("Begin Level 2", "Main Menu", null);
+}
+
+function renderCompletionExperience(status) {
+  const isFinalVictory = status === GAME_STATES.VICTORY;
+  const levelOneStatistics = gameStatistics.levels.levelOne;
+  const levelTwoStatistics = gameStatistics.levels.levelTwo;
+  const resultRows = isFinalVictory
+    ? [
+      ["Final trial time", formatCompletionTime(gameState.levelTwo.elapsedTime)],
+      ["Level 1 best", formatCompletionTime(levelOneStatistics.bestTimeSeconds)],
+      ["Level 2 best", formatCompletionTime(levelTwoStatistics.bestTimeSeconds)],
+      ["Journey progress", "2 / 2 levels"]
+    ]
+    : [
+      ["Completion time", formatCompletionTime(gameState.levelOne.elapsedTime)],
+      ["Level 1 personal best", formatCompletionTime(levelOneStatistics.bestTimeSeconds)],
+      ["Level 1 completions", levelOneStatistics.completions.toLocaleString()],
+      ["Journey progress", "1 / 2 levels"]
+    ];
+
+  resultDetailsTitle.textContent = isFinalVictory
+    ? "Final Journey Record"
+    : "Imperial Terrace Record";
+  resultStatLabels.forEach(function (label, index) {
+    const row = resultRows[index];
+    label.textContent = row ? row[0] : "";
+    resultStatValues[index].textContent = row ? row[1] : "";
+    label.parentElement.hidden = !row;
+  });
+
+  while (resultAchievementList.firstChild) {
+    resultAchievementList.removeChild(resultAchievementList.firstChild);
+  }
+
+  const earnedAchievements = getRecentlyUnlockedAchievements().map(function (achievement) {
+    const item = document.createElement("li");
+    item.className = "result-achievement";
+    const badge = document.createElement("span");
+    badge.className = "result-achievement-badge";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = achievement.badge;
+    const copy = document.createElement("span");
+    copy.className = "result-achievement-copy";
+    const title = document.createElement("strong");
+    title.textContent = achievement.title;
+    const description = document.createElement("span");
+    description.textContent = achievement.description;
+    copy.appendChild(title);
+    copy.appendChild(description);
+    item.appendChild(badge);
+    item.appendChild(copy);
+    return item;
+  });
+
+  earnedAchievements.forEach(function (item) {
+    resultAchievementList.appendChild(item);
+  });
+  resultAchievements.hidden = earnedAchievements.length === 0;
 }
 
 function openTutorial() {
@@ -2111,7 +2294,7 @@ function handleLevelPrimaryAction() {
   } else if (gameState.status === GAME_STATES.PAUSED) {
     resumeGame();
   } else if (gameState.status === GAME_STATES.LEVEL_COMPLETED) {
-    initializeLevelOne();
+    initializeLevelTwo();
   } else if (gameState.status === GAME_STATES.GAME_OVER || gameState.status === GAME_STATES.VICTORY) {
     initializeLevelTwo();
   }
@@ -2125,7 +2308,7 @@ function handleLevelSecondaryAction() {
   } else if (gameState.status === GAME_STATES.PAUSED) {
     restartCurrentLevel();
   } else if (gameState.status === GAME_STATES.LEVEL_COMPLETED && gameState.activeLevel === 1) {
-    initializeLevelTwo();
+    initializeLevelOne();
   } else if (gameState.status === GAME_STATES.GAME_OVER || gameState.status === GAME_STATES.VICTORY) {
     initializeMainMenu();
   }

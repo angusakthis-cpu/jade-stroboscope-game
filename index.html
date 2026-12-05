@@ -40,6 +40,14 @@
         </p>
 
         <div class="level-overlay" id="level-overlay">
+          <div class="transition-motes" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
           <div
             class="level-card"
             id="level-dialog"
@@ -55,6 +63,53 @@
               Press Space at the right moment. Each successful freeze lasts 2.5 seconds.
               Press Enter or use the button below to begin.
             </p>
+            <section
+              class="level-intro-story"
+              id="level-intro-story"
+              hidden
+              aria-labelledby="level-intro-subtitle"
+            >
+              <p class="level-intro-subtitle" id="level-intro-subtitle"></p>
+              <ul class="level-intro-details">
+                <li id="level-intro-detail-one"></li>
+                <li id="level-intro-detail-two"></li>
+              </ul>
+            </section>
+            <section
+              class="result-details"
+              id="result-details"
+              hidden
+              aria-labelledby="result-details-title"
+            >
+              <h3 id="result-details-title">Trial Record</h3>
+              <dl class="result-statistics">
+                <div>
+                  <dt id="result-stat-label-one"></dt>
+                  <dd id="result-stat-value-one"></dd>
+                </div>
+                <div>
+                  <dt id="result-stat-label-two"></dt>
+                  <dd id="result-stat-value-two"></dd>
+                </div>
+                <div>
+                  <dt id="result-stat-label-three"></dt>
+                  <dd id="result-stat-value-three"></dd>
+                </div>
+                <div>
+                  <dt id="result-stat-label-four"></dt>
+                  <dd id="result-stat-value-four"></dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              class="result-achievements"
+              id="result-achievements"
+              hidden
+              aria-labelledby="result-achievements-title"
+            >
+              <h3 id="result-achievements-title">Honours earned</h3>
+              <ul id="result-achievement-list"></ul>
+            </section>
             <section class="tutorial-content" id="tutorial-content" hidden aria-labelledby="tutorial-title">
               <header class="tutorial-header">
                 <p class="tutorial-kicker">A FIELD GUIDE TO THE GARDEN</p>
