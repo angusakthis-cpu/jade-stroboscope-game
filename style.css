@@ -493,6 +493,238 @@ h1 {
   display: none;
 }
 
+.achievements-content[hidden] {
+  display: none;
+}
+
+.achievements-content {
+  color: #e7dfc5;
+  font-family: Arial, sans-serif;
+}
+
+.achievements-kicker {
+  margin: 0 0 0.4rem;
+  color: #c3b77f;
+  font: 600 0.68rem/1.4 Arial, sans-serif;
+  letter-spacing: 0.16em;
+}
+
+.achievements-content h3 {
+  margin: 0;
+  color: #f0e5c4;
+  font: 400 clamp(1.45rem, 4vw, 2rem)/1.2 Georgia, "Times New Roman", serif;
+}
+
+.achievements-count {
+  margin: 0.4rem 0 0;
+  color: #a5ebc0;
+  font: 600 0.72rem/1.4 Arial, sans-serif;
+  letter-spacing: 0.08em;
+}
+
+.achievements-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  max-height: min(54vh, 440px);
+  margin-top: 0.9rem;
+  overflow-y: auto;
+  padding: 0.1rem;
+  text-align: left;
+}
+
+.achievement-card {
+  display: grid;
+  grid-template-columns: 3.1rem minmax(0, 1fr);
+  grid-template-areas:
+    "badge copy"
+    "progress-copy progress-copy"
+    "progress progress";
+  align-items: center;
+  gap: 0.5rem 0.7rem;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid rgb(190 169 111 / 28%);
+  border-radius: 0.35rem;
+  background:
+    radial-gradient(ellipse at 0 0, rgb(107 157 115 / 8%), transparent 72%),
+    rgb(8 19 18 / 58%);
+}
+
+.achievement-card.is-unlocked {
+  border-color: rgb(165 235 192 / 54%);
+  background:
+    radial-gradient(ellipse at 0 0, rgb(107 157 115 / 18%), transparent 72%),
+    linear-gradient(145deg, rgb(24 43 36 / 92%), rgb(9 20 19 / 86%));
+  box-shadow: inset 0 0 1.2rem rgb(116 174 129 / 6%);
+}
+
+.achievement-card.is-locked {
+  border-color: rgb(190 169 111 / 24%);
+}
+
+.achievement-badge,
+.achievement-toast-badge {
+  display: grid;
+  width: 2.85rem;
+  height: 2.85rem;
+  place-items: center;
+  border: 1px solid #c9b979;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 28%, rgb(181 218 151 / 55%), transparent 42%),
+    linear-gradient(145deg, #416d54, #173b34 72%);
+  box-shadow: inset 0 0 0 3px rgb(11 29 25 / 68%), 0 0 0.8rem rgb(119 177 128 / 15%);
+  color: #f1e4ae;
+  font: 600 1rem/1 Georgia, "Times New Roman", serif;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 55%);
+}
+
+.achievement-card.is-locked .achievement-badge {
+  border-color: #8e896c;
+  background: linear-gradient(145deg, #3b4940, #202c29);
+  box-shadow: inset 0 0 0 3px rgb(11 29 25 / 58%);
+  color: #b7b8a4;
+  filter: saturate(0.55);
+}
+
+.achievement-card-copy {
+  min-width: 0;
+  grid-area: copy;
+}
+
+.achievement-card-copy h4 {
+  margin: 0;
+  color: #eee2bd;
+  font: 600 0.82rem/1.3 Georgia, "Times New Roman", serif;
+}
+
+.achievement-card-copy p {
+  margin: 0.2rem 0 0;
+  color: #b8bdad;
+  font: 0.68rem/1.4 Arial, sans-serif;
+}
+
+.achievement-status {
+  display: inline-block;
+  margin-top: 0.3rem;
+  color: #a5ebc0;
+  font: 600 0.58rem/1.3 Arial, sans-serif;
+  letter-spacing: 0.12em;
+}
+
+.achievement-card.is-locked .achievement-status {
+  color: #c1b98e;
+}
+
+.achievement-progress-copy {
+  display: flex;
+  grid-area: progress-copy;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: #b7b9a7;
+  font: 0.62rem/1.3 Arial, sans-serif;
+}
+
+.achievement-progress-copy span:last-child {
+  flex: 0 0 auto;
+  color: #e0d19b;
+  font-variant-numeric: tabular-nums;
+}
+
+.achievement-progress {
+  grid-area: progress;
+  height: 0.28rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(190 169 111 / 18%);
+}
+
+.achievement-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4a9a70, #d7c47e);
+  transition: width 220ms ease;
+}
+
+.achievement-card.is-locked .achievement-progress span {
+  background: linear-gradient(90deg, #59715e, #9f9569);
+}
+
+#level-overlay[data-state="achievements"] {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgb(91 135 104 / 20%), transparent 62%),
+    rgb(5 12 13 / 84%);
+}
+
+#level-overlay[data-state="achievements"] .level-card {
+  width: min(100%, 780px);
+  border-color: rgb(202 185 121 / 82%);
+  text-align: center;
+}
+
+#level-overlay[data-state="achievements"] .level-kicker,
+#level-overlay[data-state="achievements"] #level-title,
+#level-overlay[data-state="achievements"] .level-objective,
+#level-overlay[data-state="achievements"] .level-instructions {
+  display: none;
+}
+
+.achievement-toast[hidden] {
+  display: none;
+}
+
+.achievement-toast {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: min(100%, 520px);
+  margin: 0.75rem auto 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rgb(202 185 121 / 78%);
+  border-radius: 0.4rem;
+  background:
+    radial-gradient(ellipse at 0 0, rgb(107 157 115 / 18%), transparent 72%),
+    linear-gradient(145deg, #1b302a, #101b1a 72%);
+  box-shadow: 0 0.55rem 1.6rem rgb(0 0 0 / 35%), inset 0 0 1rem rgb(113 161 119 / 8%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(0.35rem);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.achievement-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.achievement-toast-badge {
+  width: 2.45rem;
+  height: 2.45rem;
+  flex: 0 0 auto;
+  font-size: 0.92rem;
+}
+
+.achievement-toast-copy {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  font-family: Arial, sans-serif;
+}
+
+.achievement-toast-copy strong {
+  color: #eee2bd;
+  font: 600 0.8rem/1.3 Georgia, "Times New Roman", serif;
+}
+
+.achievement-toast-copy > span {
+  color: #c5c8b7;
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
 .tutorial-content {
   color: #e7dfc5;
   font-family: Arial, sans-serif;
@@ -880,6 +1112,17 @@ h1 {
     padding: 1rem;
   }
 
+  #level-overlay[data-state="achievements"] .level-card {
+    width: min(100%, 560px);
+    max-height: calc(100vh - 2rem);
+    padding: 1rem;
+  }
+
+  .achievements-grid {
+    grid-template-columns: 1fr;
+    max-height: none;
+  }
+
   .statistics-summary,
   .statistics-level-records {
     grid-template-columns: 1fr;
@@ -1069,8 +1312,11 @@ h1 {
   #level-overlay[data-state="victory"] .level-card,
   .tutorial-slide-entering,
   .tutorial-progress-step,
-  .tutorial-button {
+  .tutorial-button,
+  .achievement-progress span,
+  .achievement-toast {
     transition: none;
     animation: none;
+    transform: none;
   }
 }

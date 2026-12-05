@@ -158,6 +158,22 @@
                 </button>
               </div>
             </section>
+            <section
+              class="achievements-content"
+              id="achievements-content"
+              hidden
+              aria-labelledby="achievements-title"
+            >
+              <p class="achievements-kicker">HONOURS OF THE JADE GARDEN</p>
+              <h3 id="achievements-title" tabindex="-1">Achievements</h3>
+              <p class="achievements-count" id="achievements-count"></p>
+              <div
+                class="achievements-grid"
+                id="achievements-grid"
+                role="list"
+                aria-label="Achievement records"
+              ></div>
+            </section>
             <div class="level-actions">
               <button class="level-action" id="level-action" type="button">Start Level 1</button>
               <button
@@ -177,6 +193,14 @@
                 Statistics
               </button>
               <button
+                class="level-action level-action-secondary"
+                id="achievements-open-button"
+                type="button"
+                hidden
+              >
+                Achievements
+              </button>
+              <button
                 class="level-action level-action-tertiary"
                 id="level-tertiary-action"
                 type="button"
@@ -188,6 +212,21 @@
           </div>
         </div>
       </section>
+
+      <div
+        class="achievement-toast"
+        id="achievement-toast"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        hidden
+      >
+        <span class="achievement-toast-badge" id="achievement-toast-badge" aria-hidden="true"></span>
+        <span class="achievement-toast-copy">
+          <strong id="achievement-toast-title"></strong>
+          <span id="achievement-toast-description"></span>
+        </span>
+      </div>
 
       <footer class="game-footer">
         <div class="game-status">

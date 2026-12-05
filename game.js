@@ -3,6 +3,52 @@
 const CANVAS_WIDTH = 1000;
 const CANVAS_HEIGHT = 600;
 const STATISTICS_STORAGE_KEY = "jade-stroboscope.statistics.v1";
+const ACHIEVEMENTS_STORAGE_KEY = "jade-stroboscope.achievements.v1";
+const ACHIEVEMENT_NOTIFICATION_DURATION_MS = 3200;
+const ACHIEVEMENT_DEFINITIONS = Object.freeze([
+  {
+    id: "first-spark",
+    title: "First Spark",
+    description: "Successfully freeze your first gear.",
+    badge: "✦"
+  },
+  {
+    id: "steady-hands",
+    title: "Steady Hands",
+    description: "Successfully freeze two distinct gears.",
+    badge: "✣"
+  },
+  {
+    id: "level-one-guardian",
+    title: "Level 1 Guardian",
+    description: "Complete the Imperial Terrace trial.",
+    badge: "I"
+  },
+  {
+    id: "level-two-champion",
+    title: "Level 2 Champion",
+    description: "Complete the high-pressure final trial.",
+    badge: "II"
+  },
+  {
+    id: "perfect-alignment",
+    title: "Perfect Alignment",
+    description: "Freeze every required gear in one level.",
+    badge: "◎"
+  },
+  {
+    id: "journey-complete",
+    title: "Journey Complete",
+    description: "Complete both levels of Jade Stroboscope.",
+    badge: "✧"
+  }
+]);
+const VALID_ACHIEVEMENT_GEAR_KEYS = Object.freeze([
+  "level-1:gear-one",
+  "level-1:gear-two",
+  "level-2:gear-one",
+  "level-2:gear-two"
+]);
 const LEVEL_ONE_GEAR_TARGET = 2;
 const LEVEL_TWO_GEAR_TARGET = 2;
 const LEVEL_TWO_MAX_PRESSURE = 100;
@@ -12,6 +58,7 @@ const GAME_STATES = Object.freeze({
   MAIN_MENU: "main-menu",
   TUTORIAL: "tutorial",
   STATISTICS: "statistics",
+  ACHIEVEMENTS: "achievements",
   LEVEL_INTRODUCTION: "level-introduction",
   READY: "ready",
   PLAYING: "playing",
@@ -21,9 +68,10 @@ const GAME_STATES = Object.freeze({
   VICTORY: "victory"
 });
 const ALLOWED_STATE_TRANSITIONS = Object.freeze({
-  "main-menu": ["tutorial", "statistics", "level-introduction"],
+  "main-menu": ["tutorial", "statistics", "achievements", "level-introduction"],
   tutorial: ["main-menu", "level-introduction"],
   statistics: ["main-menu"],
+  achievements: ["main-menu"],
   "level-introduction": ["main-menu", "ready"],
   ready: ["playing", "main-menu"],
   playing: ["paused", "level-completed", "game-over", "victory"],
@@ -36,6 +84,7 @@ const HUD_STATUS_LABELS = Object.freeze({
   [GAME_STATES.MAIN_MENU]: "MAIN MENU",
   [GAME_STATES.TUTORIAL]: "HOW TO PLAY",
   [GAME_STATES.STATISTICS]: "STATISTICS",
+  [GAME_STATES.ACHIEVEMENTS]: "ACHIEVEMENTS",
   [GAME_STATES.LEVEL_INTRODUCTION]: "INTRODUCTION",
   [GAME_STATES.READY]: "READY",
   [GAME_STATES.PLAYING]: "PLAYING",
@@ -161,6 +210,15 @@ let statisticsLevelOneBestTime;
 let statisticsLevelTwoCompletions;
 let statisticsLevelTwoBestTime;
 let resetStatisticsButton;
+let achievementsButton;
+let achievementsContent;
+let achievementsTitle;
+let achievementsCount;
+let achievementsGrid;
+let achievementToast;
+let achievementToastBadge;
+let achievementToastTitle;
+let achievementToastDescription;
 let audioContext;
 let masterGain;
 let musicGain;
@@ -169,6 +227,9 @@ let musicOscillators = [];
 let musicLoopTimer = null;
 let activeSoundEffectVoices = 0;
 let gameStatistics = null;
+let achievementData = null;
+let achievementNotificationQueue = [];
+let achievementNotificationActive = false;
 let statisticsRunLevel = null;
 let statisticsRunCompletionRecorded = false;
 let announcementTimer = null;
@@ -363,10 +424,22 @@ function initializeGame() {
   statisticsLevelTwoCompletions = document.getElementById("statistics-level-two-completions");
   statisticsLevelTwoBestTime = document.getElementById("statistics-level-two-best-time");
   resetStatisticsButton = document.getElementById("reset-statistics-button");
+  achievementsButton = document.getElementById("achievements-open-button");
+  achievementsContent = document.getElementById("achievements-content");
+  achievementsTitle = document.getElementById("achievements-title");
+  achievementsCount = document.getElementById("achievements-count");
+  achievementsGrid = document.getElementById("achievements-grid");
+  achievementToast = document.getElementById("achievement-toast");
+  achievementToastBadge = document.getElementById("achievement-toast-badge");
+  achievementToastTitle = document.getElementById("achievement-toast-title");
+  achievementToastDescription = document.getElementById("achievement-toast-description");
 
   if (!levelOverlay || !levelDialog || !levelKicker || !levelTitle || !levelObjective || !levelInstructions ||
       !levelActionButton || !levelSecondaryActionButton || !levelTertiaryActionButton ||
       !statisticsButton || !pauseButton || !gameAnnouncements ||
+      !achievementsButton || !achievementsContent || !achievementsTitle ||
+      !achievementsCount || !achievementsGrid || !achievementToast ||
+      !achievementToastBadge || !achievementToastTitle || !achievementToastDescription ||
       !musicToggleButton || !muteToggleButton || !volumeSlider || !audioStatus ||
       !tutorialContent || !tutorialStepCount || !tutorialProgress || !tutorialSlide ||
       !tutorialTitle || !tutorialBody || !tutorialPreviousButton || !tutorialNextButton ||
@@ -379,6 +452,7 @@ function initializeGame() {
   }
 
   gameStatistics = loadGameStatistics();
+  achievementData = loadAchievementData();
   visualEffects.reducedMotion = Boolean(
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
@@ -392,6 +466,7 @@ function initializeGame() {
   levelTertiaryActionButton.addEventListener("click", handleLevelTertiaryAction);
   statisticsButton.addEventListener("click", openStatistics);
   resetStatisticsButton.addEventListener("click", resetGameStatistics);
+  achievementsButton.addEventListener("click", openAchievements);
   pauseButton.addEventListener("click", pauseGame);
   tutorialPreviousButton.addEventListener("click", showPreviousTutorialStep);
   tutorialNextButton.addEventListener("click", showNextTutorialStep);
@@ -427,6 +502,8 @@ function announceGameState(previousStatus, nextStatus) {
     announceScreenReader("How to Play tutorial opened. Use Left and Right Arrow keys to change steps.");
   } else if (nextStatus === GAME_STATES.STATISTICS) {
     announceScreenReader("Game statistics. Use Tab to review records and actions.");
+  } else if (nextStatus === GAME_STATES.ACHIEVEMENTS) {
+    announceScreenReader("Game achievements. Review unlocked honours and remaining milestones.");
   } else if (nextStatus === GAME_STATES.LEVEL_INTRODUCTION) {
     announceScreenReader(`Level ${gameState.activeLevel} introduction.`);
   } else if (nextStatus === GAME_STATES.READY) {
@@ -457,6 +534,8 @@ function focusStateTarget(status) {
     tutorialNextButton.focus();
   } else if (status === GAME_STATES.STATISTICS) {
     statisticsTitle.focus();
+  } else if (status === GAME_STATES.ACHIEVEMENTS) {
+    achievementsTitle.focus();
   } else if (status === GAME_STATES.READY) {
     levelTitle.focus();
   } else if (!levelActionButton.hidden) {
@@ -545,6 +624,84 @@ function saveGameStatistics() {
   }
 }
 
+function createDefaultAchievementData() {
+  return {
+    version: 1,
+    unlockedIds: [],
+    frozenGearKeys: [],
+    completedLevels: []
+  };
+}
+
+function normalizeAchievementValues(values, validValues) {
+  if (!Array.isArray(values)) {
+    return [];
+  }
+
+  const normalizedValues = [];
+  values.forEach(function (value) {
+    if (validValues.indexOf(value) !== -1 && normalizedValues.indexOf(value) === -1) {
+      normalizedValues.push(value);
+    }
+  });
+  return normalizedValues;
+}
+
+function loadAchievementData() {
+  let serializedData;
+  try {
+    serializedData = window.localStorage.getItem(ACHIEVEMENTS_STORAGE_KEY);
+  } catch (error) {
+    console.warn("Achievements could not be read from local storage.", error);
+    return createDefaultAchievementData();
+  }
+
+  if (serializedData === null) {
+    return createDefaultAchievementData();
+  }
+
+  let storedData;
+  try {
+    storedData = JSON.parse(serializedData);
+  } catch (error) {
+    console.warn("Stored achievements were invalid and have been ignored.", error);
+    return createDefaultAchievementData();
+  }
+
+  if (
+    !storedData ||
+    typeof storedData !== "object" ||
+    Array.isArray(storedData) ||
+    storedData.version !== 1
+  ) {
+    console.warn("Stored achievements were outdated or invalid and have been ignored.");
+    return createDefaultAchievementData();
+  }
+
+  return {
+    version: 1,
+    unlockedIds: normalizeAchievementValues(
+      storedData.unlockedIds,
+      ACHIEVEMENT_DEFINITIONS.map(function (achievement) {
+        return achievement.id;
+      })
+    ),
+    frozenGearKeys: normalizeAchievementValues(
+      storedData.frozenGearKeys,
+      VALID_ACHIEVEMENT_GEAR_KEYS
+    ),
+    completedLevels: normalizeAchievementValues(storedData.completedLevels, [1, 2])
+  };
+}
+
+function saveAchievementData() {
+  try {
+    window.localStorage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(achievementData));
+  } catch (error) {
+    console.warn("Achievements could not be saved to local storage.", error);
+  }
+}
+
 function incrementStatisticsCount(value) {
   return Math.min(Number.MAX_SAFE_INTEGER, value + 1);
 }
@@ -621,9 +778,225 @@ function renderGameStatistics() {
   statisticsLevelTwoBestTime.textContent = formatCompletionTime(levelTwoStatistics.bestTimeSeconds);
 }
 
+function getAchievementProgress(achievementId, isUnlocked) {
+  if (achievementId === "first-spark") {
+    return {
+      value: isUnlocked ? 1 : 0,
+      maximum: 1,
+      label: "First successful freeze"
+    };
+  }
+  if (achievementId === "steady-hands") {
+    return {
+      value: Math.min(achievementData.frozenGearKeys.length, 2),
+      maximum: 2,
+      label: "Distinct gears frozen"
+    };
+  }
+  if (achievementId === "level-one-guardian") {
+    return {
+      value: achievementData.completedLevels.indexOf(1) !== -1 ? 1 : 0,
+      maximum: 1,
+      label: "Level 1 completion"
+    };
+  }
+  if (achievementId === "level-two-champion") {
+    return {
+      value: achievementData.completedLevels.indexOf(2) !== -1 ? 1 : 0,
+      maximum: 1,
+      label: "Level 2 completion"
+    };
+  }
+  if (achievementId === "perfect-alignment") {
+    return {
+      value: achievementData.completedLevels.length > 0 ? 1 : 0,
+      maximum: 1,
+      label: "Complete one level with every gear frozen"
+    };
+  }
+  if (achievementId === "journey-complete") {
+    return {
+      value: Math.min(achievementData.completedLevels.length, 2),
+      maximum: 2,
+      label: "Levels completed"
+    };
+  }
+
+  throw new Error(`Unknown achievement progress: ${achievementId}`);
+}
+
+function renderAchievements() {
+  if (!achievementData || !achievementsGrid) {
+    return;
+  }
+
+  const unlockedCount = achievementData.unlockedIds.length;
+  achievementsCount.textContent =
+    `${unlockedCount} of ${ACHIEVEMENT_DEFINITIONS.length} achievements unlocked`;
+  while (achievementsGrid.firstChild) {
+    achievementsGrid.removeChild(achievementsGrid.firstChild);
+  }
+
+  ACHIEVEMENT_DEFINITIONS.forEach(function (achievement) {
+    const isUnlocked = achievementData.unlockedIds.indexOf(achievement.id) !== -1;
+    const progress = getAchievementProgress(achievement.id, isUnlocked);
+    const card = document.createElement("article");
+    card.className = `achievement-card ${isUnlocked ? "is-unlocked" : "is-locked"}`;
+    card.dataset.achievement = achievement.id;
+    card.setAttribute("role", "listitem");
+
+    const badge = document.createElement("span");
+    badge.className = "achievement-badge";
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = achievement.badge;
+
+    const copy = document.createElement("div");
+    copy.className = "achievement-card-copy";
+    const title = document.createElement("h4");
+    title.textContent = achievement.title;
+    const description = document.createElement("p");
+    description.textContent = achievement.description;
+
+    const status = document.createElement("span");
+    status.className = "achievement-status";
+    status.textContent = isUnlocked ? "UNLOCKED" : "LOCKED";
+    copy.appendChild(title);
+    copy.appendChild(description);
+    copy.appendChild(status);
+
+    const progressCopy = document.createElement("div");
+    progressCopy.className = "achievement-progress-copy";
+    const progressLabel = document.createElement("span");
+    progressLabel.textContent = progress.label;
+    const progressValue = document.createElement("span");
+    progressValue.textContent = `${progress.value}/${progress.maximum}`;
+    progressCopy.appendChild(progressLabel);
+    progressCopy.appendChild(progressValue);
+
+    const progressBar = document.createElement("div");
+    progressBar.className = "achievement-progress";
+    progressBar.setAttribute("role", "progressbar");
+    progressBar.setAttribute("aria-label", `${achievement.title} progress`);
+    progressBar.setAttribute("aria-valuemin", "0");
+    progressBar.setAttribute("aria-valuemax", String(progress.maximum));
+    progressBar.setAttribute("aria-valuenow", String(progress.value));
+    const progressFill = document.createElement("span");
+    progressFill.style.width = `${(progress.value / progress.maximum) * 100}%`;
+    progressBar.appendChild(progressFill);
+
+    card.appendChild(badge);
+    card.appendChild(copy);
+    card.appendChild(progressCopy);
+    card.appendChild(progressBar);
+    achievementsGrid.appendChild(card);
+  });
+}
+
+function unlockAchievement(achievementId) {
+  const achievement = ACHIEVEMENT_DEFINITIONS.find(function (item) {
+    return item.id === achievementId;
+  });
+  if (!achievement) {
+    throw new Error(`Unknown achievement: ${achievementId}`);
+  }
+  if (achievementData.unlockedIds.indexOf(achievementId) !== -1) {
+    return false;
+  }
+
+  achievementData.unlockedIds.push(achievementId);
+  saveAchievementData();
+  renderAchievements();
+  queueAchievementNotification(achievement);
+  return true;
+}
+
+function recordAchievementGearFreeze(level, gear) {
+  if (gameState.status !== GAME_STATES.PLAYING) {
+    return;
+  }
+
+  const gearKey = `level-${level}:${gear.id}`;
+  if (VALID_ACHIEVEMENT_GEAR_KEYS.indexOf(gearKey) === -1) {
+    throw new Error(`Unknown achievement gear: ${gearKey}`);
+  }
+
+  if (achievementData.frozenGearKeys.indexOf(gearKey) === -1) {
+    achievementData.frozenGearKeys.push(gearKey);
+    saveAchievementData();
+  }
+
+  unlockAchievement("first-spark");
+  if (achievementData.frozenGearKeys.length >= 2) {
+    unlockAchievement("steady-hands");
+  }
+}
+
+function recordAchievementLevelCompletion(level) {
+  if (gameState.status !== GAME_STATES.PLAYING) {
+    return;
+  }
+  if (level !== 1 && level !== 2) {
+    throw new Error(`Unknown achievement level: ${level}`);
+  }
+
+  if (achievementData.completedLevels.indexOf(level) === -1) {
+    achievementData.completedLevels.push(level);
+    saveAchievementData();
+  }
+
+  unlockAchievement(level === 1 ? "level-one-guardian" : "level-two-champion");
+  unlockAchievement("perfect-alignment");
+  if (
+    achievementData.completedLevels.indexOf(1) !== -1 &&
+    achievementData.completedLevels.indexOf(2) !== -1
+  ) {
+    unlockAchievement("journey-complete");
+  }
+}
+
+function queueAchievementNotification(achievement) {
+  achievementNotificationQueue.push(achievement);
+  showNextAchievementNotification();
+}
+
+function showNextAchievementNotification() {
+  if (achievementNotificationActive || achievementNotificationQueue.length === 0) {
+    return;
+  }
+
+  const achievement = achievementNotificationQueue.shift();
+  achievementNotificationActive = true;
+  achievementToastBadge.textContent = achievement.badge;
+  achievementToastTitle.textContent = achievement.title;
+  achievementToastDescription.textContent = achievement.description;
+  achievementToast.hidden = false;
+  if (visualEffects.reducedMotion) {
+    achievementToast.classList.add("is-visible");
+  } else {
+    window.requestAnimationFrame(function () {
+      achievementToast.classList.add("is-visible");
+    });
+  }
+
+  window.setTimeout(function () {
+    achievementToast.classList.remove("is-visible");
+    window.setTimeout(function () {
+      achievementToast.hidden = true;
+      achievementNotificationActive = false;
+      showNextAchievementNotification();
+    }, visualEffects.reducedMotion ? 0 : 220);
+  }, ACHIEVEMENT_NOTIFICATION_DURATION_MS);
+}
+
 function openStatistics() {
   if (gameState.status === GAME_STATES.MAIN_MENU) {
     transitionTo(GAME_STATES.STATISTICS);
+  }
+}
+
+function openAchievements() {
+  if (gameState.status === GAME_STATES.MAIN_MENU) {
+    transitionTo(GAME_STATES.ACHIEVEMENTS);
   }
 }
 
@@ -1217,6 +1590,7 @@ function transitionTo(nextStatus) {
     nextStatus === GAME_STATES.MAIN_MENU ||
     nextStatus === GAME_STATES.TUTORIAL ||
     nextStatus === GAME_STATES.STATISTICS ||
+    nextStatus === GAME_STATES.ACHIEVEMENTS ||
     nextStatus === GAME_STATES.LEVEL_COMPLETED ||
     nextStatus === GAME_STATES.GAME_OVER ||
     nextStatus === GAME_STATES.VICTORY
@@ -1473,13 +1847,17 @@ function renderLevelOverlay() {
       ? "tutorial-title"
       : status === GAME_STATES.STATISTICS
         ? "statistics-title"
-        : "level-title"
+        : status === GAME_STATES.ACHIEVEMENTS
+          ? "achievements-title"
+          : "level-title"
   );
   levelOverlay.hidden = status === "playing";
   canvas.tabIndex = status === GAME_STATES.PLAYING ? 0 : -1;
   tutorialContent.hidden = status !== GAME_STATES.TUTORIAL;
   statisticsContent.hidden = status !== GAME_STATES.STATISTICS;
+  achievementsContent.hidden = status !== GAME_STATES.ACHIEVEMENTS;
   statisticsButton.hidden = status !== GAME_STATES.MAIN_MENU;
+  achievementsButton.hidden = status !== GAME_STATES.MAIN_MENU;
   levelActionButton.hidden = true;
   levelSecondaryActionButton.hidden = true;
   levelTertiaryActionButton.hidden = true;
@@ -1495,6 +1873,14 @@ function renderLevelOverlay() {
     levelKicker.textContent = "RECORDS OF THE GARDEN";
     levelTitle.textContent = "Game Statistics";
     renderGameStatistics();
+    setOverlayActions(null, null, "Back to Menu");
+    return;
+  }
+
+  if (status === GAME_STATES.ACHIEVEMENTS) {
+    levelKicker.textContent = "HONOURS OF THE JADE GARDEN";
+    levelTitle.textContent = "Achievements";
+    renderAchievements();
     setOverlayActions(null, null, "Back to Menu");
     return;
   }
@@ -1681,6 +2067,7 @@ function returnToMainMenu() {
   if (
     gameState.status === GAME_STATES.TUTORIAL ||
     gameState.status === GAME_STATES.STATISTICS ||
+    gameState.status === GAME_STATES.ACHIEVEMENTS ||
     gameState.status === GAME_STATES.LEVEL_INTRODUCTION ||
     gameState.status === GAME_STATES.LEVEL_COMPLETED ||
     gameState.status === GAME_STATES.GAME_OVER ||
@@ -1749,6 +2136,7 @@ function handleLevelTertiaryAction() {
     openTutorial();
   } else if (
     gameState.status === GAME_STATES.STATISTICS ||
+    gameState.status === GAME_STATES.ACHIEVEMENTS ||
     gameState.status === GAME_STATES.PAUSED ||
     gameState.status === GAME_STATES.LEVEL_COMPLETED
   ) {
@@ -2047,6 +2435,7 @@ function handleKeyDown(event) {
     } else if (
       gameState.status === GAME_STATES.TUTORIAL ||
       gameState.status === GAME_STATES.STATISTICS ||
+      gameState.status === GAME_STATES.ACHIEVEMENTS ||
       gameState.status === GAME_STATES.LEVEL_INTRODUCTION ||
       gameState.status === GAME_STATES.LEVEL_COMPLETED ||
       gameState.status === GAME_STATES.GAME_OVER ||
@@ -2248,11 +2637,13 @@ function recordLevelOneProgress(gear) {
   }
 
   completedGearIds.push(gear.id);
+  recordAchievementGearFreeze(1, gear);
   if (
     completedGearIds.length >= gameState.levelOne.requiredGearCount &&
     gameState.status === GAME_STATES.PLAYING
   ) {
     gameState.levelTwoUnlocked = true;
+    recordAchievementLevelCompletion(1);
     transitionTo(GAME_STATES.LEVEL_COMPLETED);
   }
 }
@@ -2264,10 +2655,12 @@ function recordLevelTwoProgress(gear) {
   }
 
   completedGearIds.push(gear.id);
+  recordAchievementGearFreeze(2, gear);
   if (
     completedGearIds.length >= gameState.levelTwo.requiredGearCount &&
     gameState.status === GAME_STATES.PLAYING
   ) {
+    recordAchievementLevelCompletion(2);
     transitionTo(GAME_STATES.VICTORY);
   }
 }
