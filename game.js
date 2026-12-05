@@ -3,6 +3,9 @@
 const CANVAS_WIDTH = 1000;
 const CANVAS_HEIGHT = 600;
 const LEVEL_ONE_GEAR_TARGET = 2;
+const LEVEL_TWO_GEAR_TARGET = 2;
+const LEVEL_TWO_MAX_PRESSURE = 100;
+const LEVEL_TWO_MAX_COUNTERWEIGHT_DAMAGE = 3;
 const STAR_POSITIONS = [
   [74, 61, 1.4], [151, 108, 1], [224, 52, 1.2], [294, 123, 1.1],
   [365, 72, 1.5], [433, 45, 0.9], [516, 94, 1.2], [589, 54, 1],
@@ -19,6 +22,7 @@ let levelTitle;
 let levelObjective;
 let levelInstructions;
 let levelActionButton;
+let levelSecondaryActionButton;
 
 // Keep shared runtime values together for future gameplay systems.
 const gameState = {
@@ -28,6 +32,7 @@ const gameState = {
   frameCount: 0,
   lastFrameTime: 0,
   fogOffset: 0,
+  activeLevel: 1,
   input: {
     spaceHeld: false
   },
@@ -44,6 +49,18 @@ const gameState = {
     readyRemaining: 0,
     requiredGearCount: LEVEL_ONE_GEAR_TARGET,
     completedGearIds: []
+  },
+  levelTwo: {
+    status: "introduction",
+    readyRemaining: 0,
+    elapsedTime: 0,
+    requiredGearCount: LEVEL_TWO_GEAR_TARGET,
+    completedGearIds: [],
+    pressure: 0,
+    maxPressure: LEVEL_TWO_MAX_PRESSURE,
+    pressureMessage: "",
+    pressureMessageRemaining: 0,
+    failureReason: ""
   }
 };
 
@@ -67,9 +84,11 @@ const gameObjects = {
       radius: 36,
       toothCount: 12,
       rotationAngle: 0,
+      baseRotationSpeed: 0.45,
       rotationSpeed: 0.45,
       rotationDirection: "clockwise",
       safeGapAngle: Math.PI / 2,
+      baseSafeAngleTolerance: 0.22,
       safeAngleTolerance: 0.22,
       nodeId: "node-one",
       shutterDiscId: "shutter-one",
@@ -85,9 +104,11 @@ const gameObjects = {
       radius: 36,
       toothCount: 12,
       rotationAngle: 0,
+      baseRotationSpeed: 0.32,
       rotationSpeed: 0.32,
       rotationDirection: "counterclockwise",
       safeGapAngle: Math.PI * 1.5,
+      baseSafeAngleTolerance: 0.22,
       safeAngleTolerance: 0.22,
       nodeId: "node-two",
       shutterDiscId: "shutter-two",
@@ -100,6 +121,34 @@ const gameObjects = {
   shutterDiscs: [
     { id: "shutter-one", x: 424, y: 478, radius: 23, rotationAngle: 0, rotationSpeed: 0, slitCount: 3, apertureAngle: Math.PI / 3 },
     { id: "shutter-two", x: 576, y: 478, radius: 23, rotationAngle: 0, rotationSpeed: 0, slitCount: 3, apertureAngle: Math.PI / 3 }
+  ],
+  counterweights: [
+    {
+      id: "counterweight-one",
+      x: 255,
+      y: 370,
+      radius: 24,
+      minX: 120,
+      maxX: 880,
+      baseSpeed: 88,
+      direction: 1,
+      damage: 0,
+      maxDamage: LEVEL_TWO_MAX_COUNTERWEIGHT_DAMAGE,
+      impactFlash: 0
+    },
+    {
+      id: "counterweight-two",
+      x: 745,
+      y: 397,
+      radius: 22,
+      minX: 120,
+      maxX: 880,
+      baseSpeed: 102,
+      direction: -1,
+      damage: 0,
+      maxDamage: LEVEL_TWO_MAX_COUNTERWEIGHT_DAMAGE,
+      impactFlash: 0
+    }
   ]
 };
 
@@ -122,9 +171,11 @@ function initializeGame() {
   levelObjective = document.getElementById("level-objective");
   levelInstructions = document.getElementById("level-instructions");
   levelActionButton = document.getElementById("level-action");
+  levelSecondaryActionButton = document.getElementById("level-secondary-action");
 
-  if (!levelOverlay || !levelKicker || !levelTitle || !levelObjective || !levelInstructions || !levelActionButton) {
-    throw new Error("The Level 1 interface could not be initialized.");
+  if (!levelOverlay || !levelKicker || !levelTitle || !levelObjective || !levelInstructions ||
+      !levelActionButton || !levelSecondaryActionButton) {
+    throw new Error("The level interface could not be initialized.");
   }
 
   canvas.width = CANVAS_WIDTH;
@@ -132,7 +183,8 @@ function initializeGame() {
   document.addEventListener("keydown", handleKeyDown);
   document.addEventListener("keyup", handleKeyUp);
   window.addEventListener("blur", handleWindowBlur);
-  levelActionButton.addEventListener("click", startLevelOne);
+  levelActionButton.addEventListener("click", handleLevelPrimaryAction);
+  levelSecondaryActionButton.addEventListener("click", handleLevelSecondaryAction);
   initializeLevelOne();
   gameState.isRunning = true;
   gameState.lastFrameTime = performance.now();
@@ -159,7 +211,11 @@ function updateGame(timestamp) {
 
   const deltaSeconds = deltaTime / 1000;
   updateFlashState(deltaSeconds);
-  updateLevelOne(deltaSeconds);
+  if (gameState.activeLevel === 1) {
+    updateLevelOne(deltaSeconds);
+  } else {
+    updateLevelTwo(deltaSeconds);
+  }
 }
 
 function renderGame() {
@@ -173,10 +229,15 @@ function renderGame() {
   drawFog();
   drawGardenLanterns();
   drawForegroundPlants();
+  if (gameState.activeLevel === 2) {
+    drawCounterweights();
+  }
   drawJadeTablet(gameObjects.tablet);
   drawStroboscopeAssembly();
   drawFlashEffect();
+  drawLevelTwoTargetFog();
   drawGameHud();
+  drawLevelTwoFeedback();
 }
 
 function drawNightSky() {
@@ -487,6 +548,93 @@ function drawForegroundPlants() {
   context.fillRect(475, 479, 50, 3);
 }
 
+function drawCounterweights() {
+  gameObjects.counterweights.forEach(drawCounterweight);
+}
+
+function drawCounterweight(weight, index) {
+  context.save();
+  context.translate(weight.x, weight.y);
+  context.translate(0, Math.sin(gameState.levelTwo.elapsedTime * 2.4 + index) * 1.5);
+
+  context.fillStyle = "rgba(4, 10, 10, 0.55)";
+  context.beginPath();
+  context.ellipse(0, weight.radius * 0.9, weight.radius * 1.35, 7, 0, 0, Math.PI * 2);
+  context.fill();
+
+  if (weight.impactFlash > 0) {
+    const impactGlow = context.createRadialGradient(0, 0, 2, 0, 0, weight.radius * 2.2);
+    impactGlow.addColorStop(0, `rgba(255, 207, 135, ${weight.impactFlash * 0.5})`);
+    impactGlow.addColorStop(1, "rgba(255, 207, 135, 0)");
+    context.fillStyle = impactGlow;
+    context.beginPath();
+    context.arc(0, 0, weight.radius * 2.2, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  const stoneGradient = context.createLinearGradient(-weight.radius, -weight.radius, weight.radius, weight.radius);
+  stoneGradient.addColorStop(0, "#8d8a70");
+  stoneGradient.addColorStop(0.48, "#5b6254");
+  stoneGradient.addColorStop(1, "#333d38");
+  drawPolygon(
+    [[-weight.radius * 0.72, -weight.radius * 0.63],
+      [-weight.radius * 0.2, -weight.radius],
+      [weight.radius * 0.58, -weight.radius * 0.82],
+      [weight.radius, -weight.radius * 0.12],
+      [weight.radius * 0.67, weight.radius * 0.76],
+      [-weight.radius * 0.32, weight.radius],
+      [-weight.radius, weight.radius * 0.34]],
+    stoneGradient
+  );
+
+  context.strokeStyle = "rgba(205, 194, 151, 0.58)";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(-weight.radius * 0.72, -weight.radius * 0.63);
+  context.lineTo(-weight.radius * 0.2, -weight.radius);
+  context.lineTo(weight.radius * 0.58, -weight.radius * 0.82);
+  context.lineTo(weight.radius, -weight.radius * 0.12);
+  context.lineTo(weight.radius * 0.67, weight.radius * 0.76);
+  context.lineTo(-weight.radius * 0.32, weight.radius);
+  context.lineTo(-weight.radius, weight.radius * 0.34);
+  context.closePath();
+  context.stroke();
+
+  if (weight.damage > 0) {
+    drawCounterweightCrack([[-3, -weight.radius * 0.72], [2, -5], [-6, 2], [1, 8], [-2, weight.radius * 0.72]]);
+  }
+  if (weight.damage > 1) {
+    drawCounterweightCrack([[1, -5], [weight.radius * 0.48, -weight.radius * 0.4]]);
+    drawCounterweightCrack([[-6, 2], [-weight.radius * 0.55, weight.radius * 0.2]]);
+  }
+  if (weight.damage > 2) {
+    drawCounterweightCrack([[2, 8], [weight.radius * 0.58, weight.radius * 0.45]]);
+  }
+
+  for (let mark = 0; mark < weight.maxDamage; mark += 1) {
+    context.fillStyle = mark < weight.damage ? "#cf8061" : "rgba(217, 213, 184, 0.35)";
+    context.fillRect(
+      -((weight.maxDamage * 10) / 2) + mark * 10,
+      -weight.radius - 9,
+      7,
+      3
+    );
+  }
+
+  context.restore();
+}
+
+function drawCounterweightCrack(points) {
+  context.strokeStyle = "#252c28";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(points[0][0], points[0][1]);
+  for (let index = 1; index < points.length; index += 1) {
+    context.lineTo(points[index][0], points[index][1]);
+  }
+  context.stroke();
+}
+
 function updateGears(deltaTime) {
   gameObjects.gears.forEach(function (gear) {
     let rotationTime = deltaTime;
@@ -518,9 +666,31 @@ function updateGears(deltaTime) {
 }
 
 function initializeLevelOne() {
+  gameState.activeLevel = 1;
   gameState.levelOne.status = "introduction";
   gameState.levelOne.readyRemaining = 0;
   gameState.levelOne.completedGearIds = [];
+  resetGearAssembly();
+  resetCounterweights();
+  renderLevelOverlay();
+}
+
+function initializeLevelTwo() {
+  gameState.activeLevel = 2;
+  gameState.levelTwo.status = "introduction";
+  gameState.levelTwo.readyRemaining = 0;
+  gameState.levelTwo.elapsedTime = 0;
+  gameState.levelTwo.completedGearIds = [];
+  gameState.levelTwo.pressure = 0;
+  gameState.levelTwo.pressureMessage = "";
+  gameState.levelTwo.pressureMessageRemaining = 0;
+  gameState.levelTwo.failureReason = "";
+  resetGearAssembly();
+  resetCounterweights();
+  renderLevelOverlay();
+}
+
+function resetGearAssembly() {
   gameState.flash.remaining = 0;
   gameState.flash.cooldownRemaining = 0;
   gameState.flash.feedback = "";
@@ -529,6 +699,8 @@ function initializeLevelOne() {
 
   gameObjects.gears.forEach(function (gear) {
     gear.rotationAngle = 0;
+    gear.rotationSpeed = gear.baseRotationSpeed;
+    gear.safeAngleTolerance = gear.baseSafeAngleTolerance;
     gear.isInSafeWindow = isGearInSafeWindow(gear);
     gear.freezeRemaining = 0;
     gear.isFrozen = false;
@@ -537,8 +709,15 @@ function initializeLevelOne() {
   gameObjects.shutterDiscs.forEach(function (disc) {
     disc.rotationAngle = 0;
   });
+}
 
-  renderLevelOverlay();
+function resetCounterweights() {
+  gameObjects.counterweights.forEach(function (weight, index) {
+    weight.x = index === 0 ? 255 : 745;
+    weight.direction = index === 0 ? 1 : -1;
+    weight.damage = 0;
+    weight.impactFlash = 0;
+  });
 }
 
 function startLevelOne() {
@@ -551,6 +730,27 @@ function startLevelOne() {
 
   gameState.levelOne.status = "ready";
   gameState.levelOne.readyRemaining = 1;
+  renderLevelOverlay();
+}
+
+function startLevelTwo() {
+  if (gameState.levelTwo.status !== "introduction") {
+    return;
+  }
+
+  gameState.levelTwo.status = "ready";
+  gameState.levelTwo.readyRemaining = 1;
+  renderLevelOverlay();
+}
+
+function replayLevelTwo() {
+  if (gameState.levelTwo.status !== "success" && gameState.levelTwo.status !== "failure") {
+    return;
+  }
+
+  initializeLevelTwo();
+  gameState.levelTwo.status = "replay";
+  gameState.levelTwo.readyRemaining = 0.35;
   renderLevelOverlay();
 }
 
@@ -571,9 +771,125 @@ function updateLevelOne(deltaTime) {
   }
 }
 
+function updateLevelTwo(deltaTime) {
+  if (gameState.levelTwo.status === "replay") {
+    gameState.levelTwo.readyRemaining -= deltaTime;
+    if (gameState.levelTwo.readyRemaining <= 0) {
+      gameState.levelTwo.status = "ready";
+      gameState.levelTwo.readyRemaining = 1;
+      renderLevelOverlay();
+    }
+    return;
+  }
+
+  if (gameState.levelTwo.status === "ready") {
+    gameState.levelTwo.readyRemaining -= deltaTime;
+    if (gameState.levelTwo.readyRemaining <= 0) {
+      gameState.levelTwo.status = "playing";
+      renderLevelOverlay();
+    }
+    return;
+  }
+
+  if (gameState.levelTwo.status !== "playing") {
+    return;
+  }
+
+  gameState.levelTwo.elapsedTime += deltaTime;
+  const pressureRate = 4.5 + gameState.levelTwo.elapsedTime * 0.18;
+  gameState.levelTwo.pressure = Math.min(
+    gameState.levelTwo.maxPressure,
+    gameState.levelTwo.pressure + pressureRate * deltaTime
+  );
+
+  if (gameState.levelTwo.pressure >= gameState.levelTwo.maxPressure) {
+    failLevelTwo("The counterweight pressure overwhelmed the terrace.");
+    return;
+  }
+
+  updateCounterweights(deltaTime);
+  if (gameState.levelTwo.status !== "playing") {
+    return;
+  }
+
+  updateLevelTwoDifficulty();
+  updateGears(deltaTime);
+}
+
+function updateLevelTwoDifficulty() {
+  const pressureRatio = gameState.levelTwo.pressure / gameState.levelTwo.maxPressure;
+  gameObjects.gears.forEach(function (gear) {
+    gear.rotationSpeed = gear.baseRotationSpeed * (1 + pressureRatio * 0.65);
+    gear.safeAngleTolerance = gear.baseSafeAngleTolerance * (1 - pressureRatio * 0.35);
+  });
+}
+
+function updateCounterweights(deltaTime) {
+  const pressureRatio = gameState.levelTwo.pressure / gameState.levelTwo.maxPressure;
+
+  gameObjects.counterweights.forEach(function (weight, index) {
+    if (gameState.levelTwo.status !== "playing") {
+      return;
+    }
+
+    weight.impactFlash = Math.max(0, weight.impactFlash - deltaTime);
+    let remainingDistance = weight.baseSpeed * (1 + pressureRatio * 0.65) * deltaTime;
+
+    while (remainingDistance > 0 && gameState.levelTwo.status === "playing") {
+      const boundary = weight.direction > 0 ? weight.maxX : weight.minX;
+      const distanceToBoundary = Math.abs(boundary - weight.x);
+
+      if (remainingDistance < distanceToBoundary) {
+        weight.x += weight.direction * remainingDistance;
+        remainingDistance = 0;
+      } else {
+        weight.x = boundary;
+        remainingDistance -= distanceToBoundary;
+        weight.direction *= -1;
+        damageCounterweight(weight, index);
+      }
+    }
+  });
+}
+
+function damageCounterweight(weight, index) {
+  weight.damage = Math.min(weight.maxDamage, weight.damage + 1);
+  weight.impactFlash = 0.45;
+  gameState.levelTwo.pressure = Math.min(
+    gameState.levelTwo.maxPressure,
+    gameState.levelTwo.pressure + 10
+  );
+  gameState.levelTwo.pressureMessage = `COUNTERWEIGHT ${index + 1} IMPACT`;
+  gameState.levelTwo.pressureMessageRemaining = 1.5;
+
+  if (weight.damage >= weight.maxDamage) {
+    failLevelTwo(`Counterweight ${index + 1} reached critical damage.`);
+  }
+}
+
+function failLevelTwo(reason) {
+  if (gameState.levelTwo.status !== "playing") {
+    return;
+  }
+
+  gameState.levelTwo.status = "failure";
+  gameState.levelTwo.failureReason = reason;
+  renderLevelOverlay();
+}
+
 function renderLevelOverlay() {
-  const status = gameState.levelOne.status;
+  const status = gameState.activeLevel === 1
+    ? gameState.levelOne.status
+    : gameState.levelTwo.status;
   levelOverlay.hidden = status === "playing";
+
+  levelActionButton.hidden = true;
+  levelSecondaryActionButton.hidden = true;
+
+  if (gameState.activeLevel === 2) {
+    renderLevelTwoOverlay(status);
+    return;
+  }
 
   if (status === "introduction") {
     levelKicker.textContent = "LEVEL 1 · IMPERIAL TERRACE";
@@ -584,6 +900,8 @@ function renderLevelOverlay() {
       "Press Space when a gear shows SAFE GAP. Each successful freeze lasts 2.5 seconds, and the flash recharges in 1.2 seconds. Press Enter or use the button to begin.";
     levelActionButton.textContent = "Begin Level";
     levelActionButton.hidden = false;
+    levelSecondaryActionButton.textContent = "Play Level 2";
+    levelSecondaryActionButton.hidden = false;
     return;
   }
 
@@ -593,25 +911,112 @@ function renderLevelOverlay() {
     levelObjective.textContent = "Watch the gear indicators for a SAFE GAP.";
     levelInstructions.textContent = "The garden is waking...";
     levelActionButton.hidden = true;
+    levelSecondaryActionButton.hidden = true;
     return;
   }
 
   if (status === "completed") {
     levelKicker.textContent = "LEVEL COMPLETE";
-    levelTitle.textContent = "Level 1 – Imperial Terrace";
+    levelTitle.textContent = "Level 1 Complete";
     levelObjective.textContent =
       `Both gears secured. Progress: ${gameState.levelOne.completedGearIds.length}/${gameState.levelOne.requiredGearCount}.`;
     levelInstructions.textContent = "The imperial terrace is safe. You can play this level again.";
-    levelActionButton.textContent = "Play Again";
+    levelActionButton.textContent = "Replay Level 1";
     levelActionButton.hidden = false;
+    levelSecondaryActionButton.textContent = "Begin Level 2";
+    levelSecondaryActionButton.hidden = false;
+  }
+}
+
+function renderLevelTwoOverlay(status) {
+  if (status === "introduction") {
+    levelKicker.textContent = "LEVEL 2 · HIGH-PRESSURE FINALE";
+    levelTitle.textContent = "Level 2 – The Final Trial";
+    levelObjective.textContent =
+      `Freeze both gears at their safe gaps before pressure reaches ${gameState.levelTwo.maxPressure}%.`;
+    levelInstructions.textContent =
+      "Press Space when a gear shows SAFE GAP. Counterweights crack each time they strike a track end; rising pressure makes the gears faster and safe windows narrower. Press Enter or begin below.";
+    levelActionButton.textContent = "Begin Level 2";
+    levelActionButton.hidden = false;
+    levelSecondaryActionButton.textContent = "Return to Level 1";
+    levelSecondaryActionButton.hidden = false;
+    return;
+  }
+
+  if (status === "replay") {
+    levelKicker.textContent = "LEVEL 2 · REPLAY";
+    levelTitle.textContent = "Replay – The Final Trial";
+    levelObjective.textContent = "Counterweights and pressure have been reset.";
+    levelInstructions.textContent = "Preparing the terrace...";
+    return;
+  }
+
+  if (status === "ready") {
+    levelKicker.textContent = "LEVEL 2 · THE FINAL TRIAL";
+    levelTitle.textContent = "Ready?";
+    levelObjective.textContent = "Freeze both gears before the counterweight pressure peaks.";
+    levelInstructions.textContent = "Watch the safe-gap indicators and pressure gauge.";
+    return;
+  }
+
+  if (status === "success") {
+    levelKicker.textContent = "TRIAL COMPLETE";
+    levelTitle.textContent = "Level 2 Success";
+    levelObjective.textContent =
+      `Both gears secured: ${gameState.levelTwo.completedGearIds.length}/${gameState.levelTwo.requiredGearCount}.`;
+    levelInstructions.textContent = "The terrace held. You can replay the final trial or return to Level 1.";
+    levelActionButton.textContent = "Replay Level 2";
+    levelActionButton.hidden = false;
+    levelSecondaryActionButton.textContent = "Return to Level 1";
+    levelSecondaryActionButton.hidden = false;
+    return;
+  }
+
+  if (status === "failure") {
+    levelKicker.textContent = "TRIAL FAILED";
+    levelTitle.textContent = "The Counterweights Prevail";
+    levelObjective.textContent = gameState.levelTwo.failureReason;
+    levelInstructions.textContent = "Try again and freeze both gears before pressure or stone damage reaches its limit.";
+    levelActionButton.textContent = "Replay Level 2";
+    levelActionButton.hidden = false;
+    levelSecondaryActionButton.textContent = "Return to Level 1";
+    levelSecondaryActionButton.hidden = false;
+  }
+}
+
+function handleLevelPrimaryAction() {
+  if (gameState.activeLevel === 1) {
+    if (gameState.levelOne.status === "introduction" || gameState.levelOne.status === "completed") {
+      startLevelOne();
+    }
+    return;
+  }
+
+  if (gameState.levelTwo.status === "introduction") {
+    startLevelTwo();
+  } else if (gameState.levelTwo.status === "success" || gameState.levelTwo.status === "failure") {
+    replayLevelTwo();
+  }
+}
+
+function handleLevelSecondaryAction() {
+  if (gameState.activeLevel === 1) {
+    initializeLevelTwo();
+  } else {
+    initializeLevelOne();
   }
 }
 
 function handleKeyDown(event) {
-  if (event.code === "Enter" &&
-      (gameState.levelOne.status === "introduction" || gameState.levelOne.status === "completed")) {
+  const canStartFromKeyboard = gameState.activeLevel === 1
+    ? gameState.levelOne.status === "introduction" || gameState.levelOne.status === "completed"
+    : gameState.levelTwo.status === "introduction" ||
+      gameState.levelTwo.status === "success" ||
+      gameState.levelTwo.status === "failure";
+
+  if (event.code === "Enter" && canStartFromKeyboard) {
     event.preventDefault();
-    startLevelOne();
+    handleLevelPrimaryAction();
     return;
   }
 
@@ -620,7 +1025,10 @@ function handleKeyDown(event) {
   }
 
   event.preventDefault();
-  if (gameState.levelOne.status !== "playing" || event.repeat || gameState.input.spaceHeld) {
+  const isPlaying = gameState.activeLevel === 1
+    ? gameState.levelOne.status === "playing"
+    : gameState.levelTwo.status === "playing";
+  if (!isPlaying || event.repeat || gameState.input.spaceHeld) {
     return;
   }
 
@@ -640,7 +1048,10 @@ function handleWindowBlur() {
 }
 
 function activateFlash() {
-  if (gameState.levelOne.status !== "playing" || gameState.flash.cooldownRemaining > 0) {
+  const isPlaying = gameState.activeLevel === 1
+    ? gameState.levelOne.status === "playing"
+    : gameState.levelTwo.status === "playing";
+  if (!isPlaying || gameState.flash.cooldownRemaining > 0) {
     return;
   }
 
@@ -663,7 +1074,7 @@ function activateFlash() {
       gear.isFrozen = true;
       gear.freezeRemaining = gear.freezeDuration;
       frozenGears.push(`GEAR ${index + 1}`);
-      recordLevelOneProgress(gear);
+      recordGearProgress(gear);
     } else if (!gear.isFrozen && gear.isInSafeWindow) {
       assemblyMisaligned = true;
     }
@@ -675,6 +1086,14 @@ function activateFlash() {
       ? "ASSEMBLY MISALIGNED"
       : "MISSED THE SAFE GAP";
   gameState.flash.feedbackRemaining = 1.4;
+}
+
+function recordGearProgress(gear) {
+  if (gameState.activeLevel === 1) {
+    recordLevelOneProgress(gear);
+  } else {
+    recordLevelTwoProgress(gear);
+  }
 }
 
 function recordLevelOneProgress(gear) {
@@ -689,6 +1108,22 @@ function recordLevelOneProgress(gear) {
     gameState.levelOne.status === "playing"
   ) {
     gameState.levelOne.status = "completed";
+    renderLevelOverlay();
+  }
+}
+
+function recordLevelTwoProgress(gear) {
+  const completedGearIds = gameState.levelTwo.completedGearIds;
+  if (completedGearIds.indexOf(gear.id) !== -1) {
+    return;
+  }
+
+  completedGearIds.push(gear.id);
+  if (
+    completedGearIds.length >= gameState.levelTwo.requiredGearCount &&
+    gameState.levelTwo.status === "playing"
+  ) {
+    gameState.levelTwo.status = "success";
     renderLevelOverlay();
   }
 }
@@ -786,6 +1221,10 @@ function updateFlashState(deltaTime) {
   gameState.flash.remaining = Math.max(0, gameState.flash.remaining - deltaTime);
   gameState.flash.cooldownRemaining = Math.max(0, gameState.flash.cooldownRemaining - deltaTime);
   gameState.flash.feedbackRemaining = Math.max(0, gameState.flash.feedbackRemaining - deltaTime);
+  gameState.levelTwo.pressureMessageRemaining = Math.max(
+    0,
+    gameState.levelTwo.pressureMessageRemaining - deltaTime
+  );
 
   if (gameState.flash.feedbackRemaining === 0) {
     gameState.flash.feedback = "";
@@ -1070,7 +1509,11 @@ function drawGameHud() {
   context.font = "600 11px Arial, sans-serif";
   context.textAlign = "left";
   context.textBaseline = "middle";
-  context.fillText("STROBOSCOPE", hudX + 12, 27);
+  context.fillText(
+    gameState.activeLevel === 2 ? "STROBOSCOPE · LEVEL 2" : "STROBOSCOPE · LEVEL 1",
+    hudX + 12,
+    27
+  );
 
   context.fillStyle = flashReady ? "#8fdda8" : "#d9bd79";
   context.beginPath();
@@ -1096,17 +1539,31 @@ function drawGameHud() {
     );
   });
 
-  const completedGears = gameState.levelOne.completedGearIds.length;
+  const levelProgress = gameState.activeLevel === 1 ? gameState.levelOne : gameState.levelTwo;
+  const completedGears = levelProgress.completedGearIds.length;
+  const pressureRatio = gameState.levelTwo.pressure / gameState.levelTwo.maxPressure;
   context.fillStyle = "#d8cc9e";
   context.font = "600 10px Arial, sans-serif";
   context.textAlign = "left";
   context.fillText(
-    `GEARS FROZEN  ${completedGears}/${gameState.levelOne.requiredGearCount}`,
+    `GEARS FROZEN  ${completedGears}/${levelProgress.requiredGearCount}`,
     hudX + 12,
     64
   );
 
-  if (gameState.flash.feedback && gameState.flash.feedbackRemaining > 0) {
+  if (gameState.activeLevel === 2) {
+    context.fillStyle = pressureRatio >= 0.7 ? "#e2a076" : "#c6c99f";
+    context.textAlign = "right";
+    context.fillText(
+      `PRESSURE ${Math.round(gameState.levelTwo.pressure)}%`,
+      hudX + hudWidth - 12,
+      64
+    );
+    context.fillStyle = "rgba(212, 210, 178, 0.2)";
+    context.fillRect(hudX + 12, 77, hudWidth - 24, 4);
+    context.fillStyle = pressureRatio >= 0.7 ? "#d27d59" : "#91b27d";
+    context.fillRect(hudX + 12, 77, (hudWidth - 24) * pressureRatio, 4);
+  } else if (gameState.flash.feedback && gameState.flash.feedbackRemaining > 0) {
     context.fillStyle = gameState.flash.feedback.indexOf("FROZEN") >= 0 ? "#a5ebc0" : "#e2cf96";
     context.font = "600 10px Arial, sans-serif";
     context.textAlign = "right";
@@ -1120,11 +1577,58 @@ function drawGameHud() {
   context.restore();
 }
 
+function drawLevelTwoTargetFog() {
+  if (gameState.activeLevel !== 2) {
+    return;
+  }
+
+  const pressureRatio = gameState.levelTwo.pressure / gameState.levelTwo.maxPressure;
+  const fogOffset = (gameState.levelTwo.elapsedTime * 22) % 1200;
+  const opacity = 0.38 + pressureRatio * 0.32;
+  drawFogBank(fogOffset - 260, 468, 230, 46, opacity);
+  drawFogBank(fogOffset + 320, 493, 300, 38, opacity * 0.8);
+}
+
+function drawLevelTwoFeedback() {
+  if (gameState.activeLevel !== 2) {
+    return;
+  }
+
+  const flashMessage = gameState.flash.feedbackRemaining > 0 ? gameState.flash.feedback : "";
+  const message = flashMessage || (
+    gameState.levelTwo.pressureMessageRemaining > 0 ? gameState.levelTwo.pressureMessage : ""
+  );
+  const displayWidth = canvas.getBoundingClientRect().width;
+
+  if (!message || displayWidth <= 0) {
+    return;
+  }
+
+  context.save();
+  context.scale(CANVAS_WIDTH / displayWidth, CANVAS_WIDTH / displayWidth);
+  const toastWidth = Math.min(300, displayWidth - 32);
+  const toastX = (displayWidth - toastWidth) / 2;
+  context.fillStyle = "rgba(7, 17, 18, 0.84)";
+  context.strokeStyle = "rgba(190, 169, 111, 0.64)";
+  context.fillRect(toastX, 108, toastWidth, 25);
+  context.strokeRect(toastX, 108, toastWidth, 25);
+  context.fillStyle = flashMessage.indexOf("FROZEN") >= 0 ? "#a5ebc0" : "#e2cf96";
+  context.font = "600 10px Arial, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(message, displayWidth / 2, 120);
+  context.restore();
+}
+
 function drawFog() {
   const offset = gameState.fogOffset;
-  drawFogBank((offset - 220) % 1200, 431, 260, 44, 0.52);
-  drawFogBank((offset + 300) % 1200, 478, 330, 54, 0.36);
-  drawFogBank((offset - 740) % 1200, 450, 220, 36, 0.42);
+  const pressureRatio = gameState.activeLevel === 2
+    ? gameState.levelTwo.pressure / gameState.levelTwo.maxPressure
+    : 0;
+  const density = 1 + pressureRatio * 0.55;
+  drawFogBank((offset - 220) % 1200, 431, 260, 44, 0.52 * density);
+  drawFogBank((offset + 300) % 1200, 478, 330, 54, 0.36 * density);
+  drawFogBank((offset - 740) % 1200, 450, 220, 36, 0.42 * density);
 }
 
 function drawFogBank(x, y, radiusX, radiusY, opacity) {

@@ -178,6 +178,17 @@ h1 {
   outline-offset: 3px;
 }
 
+.level-action-secondary {
+  margin-left: 0.55rem;
+  border-color: rgb(190 169 111 / 58%);
+  background: #182624;
+  color: #c3c4ad;
+}
+
+.level-action-secondary:hover {
+  background: #253832;
+}
+
 #game-canvas {
   position: relative;
   z-index: 2;
@@ -225,5 +236,15 @@ h1 {
 
   .game-panel {
     border-radius: 0.25rem;
+  }
+
+  .level-action {
+    display: block;
+    width: min(100%, 14rem);
+    margin-inline: auto;
+  }
+
+  .level-action-secondary {
+    margin-top: 0.65rem;
   }
 }
