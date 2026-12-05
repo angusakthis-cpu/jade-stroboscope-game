@@ -26,6 +26,16 @@ const ALLOWED_STATE_TRANSITIONS = Object.freeze({
   "game-over": ["level-introduction", "main-menu"],
   victory: ["level-introduction", "main-menu"]
 });
+const HUD_STATUS_LABELS = Object.freeze({
+  [GAME_STATES.MAIN_MENU]: "MAIN MENU",
+  [GAME_STATES.LEVEL_INTRODUCTION]: "INTRODUCTION",
+  [GAME_STATES.READY]: "READY",
+  [GAME_STATES.PLAYING]: "PLAYING",
+  [GAME_STATES.PAUSED]: "PAUSED",
+  [GAME_STATES.LEVEL_COMPLETED]: "LEVEL COMPLETE",
+  [GAME_STATES.GAME_OVER]: "GAME OVER",
+  [GAME_STATES.VICTORY]: "VICTORY"
+});
 const STAR_POSITIONS = [
   [74, 61, 1.4], [151, 108, 1], [224, 52, 1.2], [294, 123, 1.1],
   [365, 72, 1.5], [433, 45, 0.9], [516, 94, 1.2], [589, 54, 1],
@@ -1682,17 +1692,7 @@ function drawGameHud() {
 }
 
 function getHudStatusLabel() {
-  const labels = {
-    "main-menu": "MAIN MENU",
-    "level-introduction": "INTRODUCTION",
-    ready: "READY",
-    playing: "PLAYING",
-    paused: "PAUSED",
-    "level-completed": "LEVEL COMPLETE",
-    "game-over": "GAME OVER",
-    victory: "VICTORY"
-  };
-  return labels[gameState.status];
+  return HUD_STATUS_LABELS[gameState.status];
 }
 
 function getGameStatusColor() {
