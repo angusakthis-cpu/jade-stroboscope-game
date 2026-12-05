@@ -950,6 +950,7 @@ function failLevelTwo(reason) {
 
 function renderLevelOverlay() {
   const status = gameState.status;
+  levelOverlay.dataset.state = status;
   levelOverlay.hidden = status === "playing";
   levelActionButton.hidden = true;
   levelSecondaryActionButton.hidden = true;
@@ -958,13 +959,13 @@ function renderLevelOverlay() {
   pauseButton.hidden = status !== GAME_STATES.PLAYING;
 
   if (status === GAME_STATES.MAIN_MENU) {
-    levelKicker.textContent = "AN ANCIENT GARDEN AWAITS";
-    levelTitle.textContent = "Jade Stroboscope";
-    levelObjective.textContent = "Freeze the turning gears with a perfectly timed stroboscope flash.";
-    levelInstructions.textContent = "Complete Level 1 to unlock the high-pressure finale. Press Enter or choose a level.";
+    levelKicker.textContent = "IMPERIAL TERRACE · NIGHTFALL";
+    levelTitle.textContent = "Choose Your Trial";
+    levelObjective.textContent = "Freeze each gear at its safe boarding gap with a stroboscope flash.";
+    levelInstructions.textContent = "Start with Level 1. Complete it to unlock the final trial.";
     setOverlayActions(
       "Start Level 1",
-      gameState.levelTwoUnlocked ? "Start Level 2" : "Level 2 Locked",
+      gameState.levelTwoUnlocked ? "Start Level 2" : "Level 2 · Locked",
       null
     );
     levelSecondaryActionButton.disabled = !gameState.levelTwoUnlocked;
