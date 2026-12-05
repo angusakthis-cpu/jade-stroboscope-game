@@ -20,7 +20,18 @@ const gameState = {
   elapsedTime: 0,
   frameCount: 0,
   lastFrameTime: 0,
-  fogOffset: 0
+  fogOffset: 0,
+  input: {
+    spaceHeld: false
+  },
+  flash: {
+    duration: 0.28,
+    remaining: 0,
+    cooldownDuration: 1.2,
+    cooldownRemaining: 0,
+    feedback: "",
+    feedbackRemaining: 0
+  }
 };
 
 // Scene objects are kept separate from drawing code for future gameplay work.
@@ -44,7 +55,12 @@ const gameObjects = {
       toothCount: 12,
       rotationAngle: 0,
       rotationSpeed: 0.45,
-      rotationDirection: "clockwise"
+      rotationDirection: "clockwise",
+      safeGapAngle: Math.PI / 2,
+      safeAngleTolerance: 0.22,
+      freezeDuration: 2.5,
+      freezeRemaining: 0,
+      isFrozen: false
     },
     {
       id: "gear-two",
@@ -54,7 +70,12 @@ const gameObjects = {
       toothCount: 12,
       rotationAngle: 0,
       rotationSpeed: 0.32,
-      rotationDirection: "counterclockwise"
+      rotationDirection: "counterclockwise",
+      safeGapAngle: Math.PI * 1.5,
+      safeAngleTolerance: 0.22,
+      freezeDuration: 2.5,
+      freezeRemaining: 0,
+      isFrozen: false
     }
   ],
   shutterDiscs: [
@@ -78,6 +99,9 @@ function initializeGame() {
 
   canvas.width = CANVAS_WIDTH;
   canvas.height = CANVAS_HEIGHT;
+  document.addEventListener("keydown", handleKeyDown);
+  document.addEventListener("keyup", handleKeyUp);
+  window.addEventListener("blur", handleWindowBlur);
   gameState.isRunning = true;
   gameState.lastFrameTime = performance.now();
   gameState.animationFrameId = requestAnimationFrame(gameLoop);
@@ -101,7 +125,9 @@ function updateGame(timestamp) {
   gameState.frameCount += 1;
   gameState.lastFrameTime = timestamp;
 
-  updateGears(deltaTime / 1000);
+  const deltaSeconds = deltaTime / 1000;
+  updateFlashState(deltaSeconds);
+  updateGears(deltaSeconds);
 }
 
 function renderGame() {
@@ -117,6 +143,8 @@ function renderGame() {
   drawForegroundPlants();
   drawJadeTablet(gameObjects.tablet);
   drawStroboscopeAssembly();
+  drawFlashEffect();
+  drawGameHud();
 }
 
 function drawNightSky() {
@@ -429,13 +457,96 @@ function drawForegroundPlants() {
 
 function updateGears(deltaTime) {
   gameObjects.gears.forEach(function (gear) {
+    let rotationTime = deltaTime;
+
+    if (gear.isFrozen) {
+      const frozenTime = Math.min(gear.freezeRemaining, deltaTime);
+      gear.freezeRemaining -= frozenTime;
+      rotationTime -= frozenTime;
+
+      if (gear.freezeRemaining <= 0) {
+        gear.freezeRemaining = 0;
+        gear.isFrozen = false;
+      }
+    }
+
+    if (rotationTime <= 0) {
+      return;
+    }
+
     const direction = gear.rotationDirection === "clockwise" ? 1 : -1;
     const fullRotation = Math.PI * 2;
-    const nextAngle = gear.rotationAngle + direction * gear.rotationSpeed * deltaTime;
+    const nextAngle = gear.rotationAngle + direction * gear.rotationSpeed * rotationTime;
 
     // Keep angles bounded while preserving smooth, frame-rate-independent motion.
     gear.rotationAngle = ((nextAngle % fullRotation) + fullRotation) % fullRotation;
   });
+}
+
+function handleKeyDown(event) {
+  if (event.code !== "Space") {
+    return;
+  }
+
+  event.preventDefault();
+  if (event.repeat || gameState.input.spaceHeld) {
+    return;
+  }
+
+  gameState.input.spaceHeld = true;
+  activateFlash();
+}
+
+function handleKeyUp(event) {
+  if (event.code === "Space") {
+    event.preventDefault();
+    gameState.input.spaceHeld = false;
+  }
+}
+
+function handleWindowBlur() {
+  gameState.input.spaceHeld = false;
+}
+
+function activateFlash() {
+  if (gameState.flash.cooldownRemaining > 0) {
+    return;
+  }
+
+  gameState.flash.remaining = gameState.flash.duration;
+  gameState.flash.cooldownRemaining = gameState.flash.cooldownDuration;
+
+  const frozenGears = [];
+  gameObjects.gears.forEach(function (gear, index) {
+    if (!gear.isFrozen && isGearInSafeWindow(gear)) {
+      gear.isFrozen = true;
+      gear.freezeRemaining = gear.freezeDuration;
+      frozenGears.push(`GEAR ${index + 1}`);
+    }
+  });
+
+  gameState.flash.feedback = frozenGears.length > 0
+    ? `${frozenGears.join(" + ")} FROZEN`
+    : "MISSED THE SAFE GAP";
+  gameState.flash.feedbackRemaining = 1.4;
+}
+
+function isGearInSafeWindow(gear) {
+  const fullRotation = Math.PI * 2;
+  const angleDifference = Math.abs(
+    ((gear.rotationAngle - gear.safeGapAngle + Math.PI) % fullRotation + fullRotation) % fullRotation - Math.PI
+  );
+  return angleDifference <= gear.safeAngleTolerance;
+}
+
+function updateFlashState(deltaTime) {
+  gameState.flash.remaining = Math.max(0, gameState.flash.remaining - deltaTime);
+  gameState.flash.cooldownRemaining = Math.max(0, gameState.flash.cooldownRemaining - deltaTime);
+  gameState.flash.feedbackRemaining = Math.max(0, gameState.flash.feedbackRemaining - deltaTime);
+
+  if (gameState.flash.feedbackRemaining === 0) {
+    gameState.flash.feedback = "";
+  }
 }
 
 function drawJadeTablet(tablet) {
@@ -536,7 +647,7 @@ function drawGear(gear) {
   gearGradient.addColorStop(0.5, "#8e8155");
   gearGradient.addColorStop(1, "#5a6246");
   context.fillStyle = gearGradient;
-  context.strokeStyle = "#d0bd83";
+  context.strokeStyle = gear.isFrozen ? "#a5ebc0" : "#d0bd83";
   context.lineWidth = 1.5;
   context.beginPath();
 
@@ -567,10 +678,10 @@ function drawGear(gear) {
   context.beginPath();
   context.arc(0, 0, rootRadius - 2, 0, Math.PI * 2);
   context.fill();
-  context.strokeStyle = "rgba(207, 190, 132, 0.76)";
-  context.lineWidth = 2;
+  context.strokeStyle = gear.isFrozen ? "#a5ebc0" : "rgba(207, 190, 132, 0.76)";
+  context.lineWidth = gear.isFrozen ? 3 : 2;
   context.beginPath();
-  context.arc(0, 0, rootRadius - 3, 0, Math.PI * 2);
+  context.arc(0, 0, gear.isFrozen ? gear.radius + 3 : rootRadius - 3, 0, Math.PI * 2);
   context.stroke();
   context.restore();
 }
@@ -579,6 +690,7 @@ function drawShutterDisc(disc) {
   context.save();
   context.translate(disc.x, disc.y);
   context.rotate(disc.rotationAngle);
+  const flashStrength = getFlashStrength();
 
   const discGradient = context.createRadialGradient(-7, -9, 2, 0, 0, disc.radius);
   discGradient.addColorStop(0, "#b6c798");
@@ -610,10 +722,21 @@ function drawShutterDisc(disc) {
   context.beginPath();
   context.arc(0, 0, 8, 0, Math.PI * 2);
   context.stroke();
+
+  if (flashStrength > 0) {
+    context.shadowColor = "#e4f5c2";
+    context.shadowBlur = 18 * flashStrength;
+    context.strokeStyle = `rgba(237, 255, 213, ${flashStrength})`;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(0, 0, disc.radius + 4, 0, Math.PI * 2);
+    context.stroke();
+  }
   context.restore();
 }
 
 function drawStroboscopeNode(node) {
+  const flashStrength = getFlashStrength();
   const nodeGlow = context.createRadialGradient(node.x, node.y, 1, node.x, node.y, 18);
   nodeGlow.addColorStop(0, `${node.color}99`);
   nodeGlow.addColorStop(1, `${node.color}00`);
@@ -621,6 +744,17 @@ function drawStroboscopeNode(node) {
   context.beginPath();
   context.arc(node.x, node.y, 18, 0, Math.PI * 2);
   context.fill();
+
+  if (flashStrength > 0) {
+    const flashGlow = context.createRadialGradient(node.x, node.y, 2, node.x, node.y, 54);
+    flashGlow.addColorStop(0, `rgba(232, 255, 215, ${0.88 * flashStrength})`);
+    flashGlow.addColorStop(0.35, `rgba(165, 235, 192, ${0.42 * flashStrength})`);
+    flashGlow.addColorStop(1, "rgba(165, 235, 192, 0)");
+    context.fillStyle = flashGlow;
+    context.beginPath();
+    context.arc(node.x, node.y, 54, 0, Math.PI * 2);
+    context.fill();
+  }
 
   context.fillStyle = node.color;
   context.strokeStyle = "#efe3b9";
@@ -635,6 +769,99 @@ function drawStroboscopeNode(node) {
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillText(node.label, node.x, node.y + 39);
+}
+
+function getFlashStrength() {
+  if (gameState.flash.remaining <= 0) {
+    return 0;
+  }
+
+  const progress = gameState.flash.remaining / gameState.flash.duration;
+  return progress * progress;
+}
+
+function drawFlashEffect() {
+  const flashStrength = getFlashStrength();
+  if (flashStrength <= 0) {
+    return;
+  }
+
+  context.save();
+  context.globalCompositeOperation = "screen";
+  const tablet = gameObjects.tablet;
+  const tabletGlow = context.createRadialGradient(tablet.x, tablet.y, 8, tablet.x, tablet.y, 280);
+  tabletGlow.addColorStop(0, `rgba(239, 255, 214, ${0.5 * flashStrength})`);
+  tabletGlow.addColorStop(0.42, `rgba(151, 226, 178, ${0.25 * flashStrength})`);
+  tabletGlow.addColorStop(1, "rgba(151, 226, 178, 0)");
+  context.fillStyle = tabletGlow;
+  context.fillRect(tablet.x - 300, tablet.y - 300, 600, 600);
+  context.restore();
+}
+
+function drawGameHud() {
+  const flashReady = gameState.flash.cooldownRemaining <= 0;
+  const cooldownProgress = flashReady
+    ? 1
+    : 1 - gameState.flash.cooldownRemaining / gameState.flash.cooldownDuration;
+  const displayWidth = canvas.getBoundingClientRect().width;
+
+  if (displayWidth <= 0) {
+    return;
+  }
+
+  context.save();
+  // Keep HUD text and controls readable while the game canvas scales down.
+  context.scale(CANVAS_WIDTH / displayWidth, CANVAS_WIDTH / displayWidth);
+  const hudWidth = Math.min(490, displayWidth - 32);
+  const hudX = (displayWidth - hudWidth) / 2;
+  const secondColumnX = hudX + hudWidth / 2;
+
+  context.fillStyle = "rgba(7, 17, 18, 0.82)";
+  context.strokeStyle = "rgba(190, 169, 111, 0.72)";
+  context.lineWidth = 1;
+  context.fillRect(hudX, 12, hudWidth, 78);
+  context.strokeRect(hudX, 12, hudWidth, 78);
+
+  context.fillStyle = "#d8cc9e";
+  context.font = "600 11px Arial, sans-serif";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillText("STROBOSCOPE", hudX + 12, 27);
+
+  context.fillStyle = flashReady ? "#8fdda8" : "#d9bd79";
+  context.beginPath();
+  context.arc(hudX + 145, 27, 4, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#e7e2ca";
+  context.font = "10px Arial, sans-serif";
+  context.fillText(flashReady ? "FLASH READY · SPACE" : "RECHARGING", hudX + 155, 27);
+
+  gameObjects.gears.forEach(function (gear, index) {
+    const status = gear.isFrozen
+      ? `FROZEN · ${gear.freezeRemaining.toFixed(1)}s`
+      : "ROTATING";
+    context.fillStyle = gear.isFrozen ? "#a5ebc0" : "#b4b8a8";
+    context.font = "10px Arial, sans-serif";
+    context.fillText(
+      `GEAR ${index + 1}  ${status}`,
+      index === 0 ? hudX + 12 : secondColumnX,
+      47
+    );
+  });
+
+  if (gameState.flash.feedback && gameState.flash.feedbackRemaining > 0) {
+    context.fillStyle = gameState.flash.feedback.indexOf("FROZEN") >= 0 ? "#a5ebc0" : "#e2cf96";
+    context.font = "600 10px Arial, sans-serif";
+    context.textAlign = "center";
+    context.fillText(gameState.flash.feedback, hudX + hudWidth / 2, 62);
+  }
+
+  context.fillStyle = "rgba(212, 210, 178, 0.2)";
+  context.fillRect(hudX + 12, 75, hudWidth - 24, 4);
+  context.fillStyle = flashReady ? "#8fdda8" : "#d9bd79";
+  context.fillRect(hudX + 12, 75, (hudWidth - 24) * cooldownProgress, 4);
+  context.restore();
 }
 
 function drawFog() {
