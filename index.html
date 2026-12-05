@@ -82,6 +82,62 @@
                 <button class="tutorial-text-button" id="tutorial-menu" type="button">Back to Menu</button>
               </div>
             </section>
+            <section
+              class="statistics-content"
+              id="statistics-content"
+              hidden
+              aria-labelledby="statistics-title"
+            >
+              <p class="statistics-kicker">RECORDS OF THE GARDEN</p>
+              <h3 id="statistics-title">Game Statistics</h3>
+              <dl class="statistics-summary">
+                <div>
+                  <dt>Total games started</dt>
+                  <dd id="statistics-games-started">0</dd>
+                </div>
+                <div>
+                  <dt>Successful level completions</dt>
+                  <dd id="statistics-completions">0</dd>
+                </div>
+              </dl>
+              <div class="statistics-level-records">
+                <section class="statistics-level">
+                  <h4>Level 1 · Imperial Terrace</h4>
+                  <dl>
+                    <div>
+                      <dt>Completions</dt>
+                      <dd id="statistics-level-one-completions">0</dd>
+                    </div>
+                    <div>
+                      <dt>Best time</dt>
+                      <dd id="statistics-level-one-best-time">Not recorded</dd>
+                    </div>
+                  </dl>
+                </section>
+                <section class="statistics-level">
+                  <h4>Level 2 · The Final Trial</h4>
+                  <dl>
+                    <div>
+                      <dt>Completions</dt>
+                      <dd id="statistics-level-two-completions">0</dd>
+                    </div>
+                    <div>
+                      <dt>Best time</dt>
+                      <dd id="statistics-level-two-best-time">Not recorded</dd>
+                    </div>
+                  </dl>
+                </section>
+              </div>
+              <div class="statistics-reset-actions">
+                <button
+                  class="tutorial-button tutorial-button-secondary"
+                  id="reset-statistics-button"
+                  type="button"
+                >
+                  Reset Statistics
+                </button>
+              </div>
+            </section>
             <div class="level-actions">
               <button class="level-action" id="level-action" type="button">Start Level 1</button>
               <button
@@ -91,6 +147,14 @@
                 hidden
               >
                 Level 2 (Complete Level 1)
+              </button>
+              <button
+                class="level-action level-action-secondary"
+                id="statistics-open-button"
+                type="button"
+                hidden
+              >
+                Statistics
               </button>
               <button
                 class="level-action level-action-tertiary"

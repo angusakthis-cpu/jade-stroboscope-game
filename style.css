@@ -359,6 +359,119 @@ h1 {
   display: none;
 }
 
+.statistics-content[hidden] {
+  display: none;
+}
+
+.statistics-content {
+  color: #e7dfc5;
+  font-family: Arial, sans-serif;
+}
+
+.statistics-kicker {
+  margin: 0 0 0.4rem;
+  color: #c3b77f;
+  font: 600 0.68rem/1.4 Arial, sans-serif;
+  letter-spacing: 0.16em;
+}
+
+.statistics-content h3 {
+  margin: 0;
+  color: #f0e5c4;
+  font: 400 clamp(1.45rem, 4vw, 2rem)/1.2 Georgia, "Times New Roman", serif;
+}
+
+.statistics-summary,
+.statistics-level-records {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin: 1rem 0 0;
+}
+
+.statistics-summary > div,
+.statistics-level {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid rgb(190 169 111 / 32%);
+  border-radius: 0.3rem;
+  background: rgb(8 19 18 / 48%);
+}
+
+.statistics-summary > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.statistics-summary dt,
+.statistics-level dt {
+  color: #b6b9a8;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.statistics-summary dd,
+.statistics-level dd {
+  margin: 0;
+  color: #e7d59b;
+  font: 600 1rem/1.3 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.statistics-level {
+  text-align: left;
+}
+
+.statistics-level h4 {
+  margin: 0;
+  color: #d7cb91;
+  font: 600 0.75rem/1.4 Arial, sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.statistics-level dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.65rem 0 0;
+}
+
+.statistics-level dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid rgb(190 169 111 / 18%);
+}
+
+.statistics-reset-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.8rem;
+}
+
+#level-overlay[data-state="statistics"] {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgb(91 135 104 / 20%), transparent 62%),
+    rgb(5 12 13 / 82%);
+}
+
+#level-overlay[data-state="statistics"] .level-card {
+  width: min(100%, 620px);
+  text-align: center;
+}
+
+#level-overlay[data-state="statistics"] .level-kicker,
+#level-overlay[data-state="statistics"] #level-title,
+#level-overlay[data-state="statistics"] .level-objective,
+#level-overlay[data-state="statistics"] .level-instructions {
+  display: none;
+}
+
 .tutorial-content {
   color: #e7dfc5;
   font-family: Arial, sans-serif;
@@ -752,6 +865,24 @@ h1 {
     width: min(100%, 560px);
     max-height: calc(100vh - 2rem);
     padding: 1rem;
+  }
+
+  #level-overlay[data-state="statistics"] .level-card {
+    width: min(100%, 560px);
+    max-height: calc(100vh - 2rem);
+    padding: 1rem;
+  }
+
+  .statistics-summary,
+  .statistics-level-records {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+    margin-top: 0.7rem;
+  }
+
+  .statistics-summary > div,
+  .statistics-level {
+    padding: 0.6rem;
   }
 
   .level-action {

@@ -2,6 +2,7 @@
 
 const CANVAS_WIDTH = 1000;
 const CANVAS_HEIGHT = 600;
+const STATISTICS_STORAGE_KEY = "jade-stroboscope.statistics.v1";
 const LEVEL_ONE_GEAR_TARGET = 2;
 const LEVEL_TWO_GEAR_TARGET = 2;
 const LEVEL_TWO_MAX_PRESSURE = 100;
@@ -9,6 +10,7 @@ const LEVEL_TWO_MAX_COUNTERWEIGHT_DAMAGE = 3;
 const GAME_STATES = Object.freeze({
   MAIN_MENU: "main-menu",
   TUTORIAL: "tutorial",
+  STATISTICS: "statistics",
   LEVEL_INTRODUCTION: "level-introduction",
   READY: "ready",
   PLAYING: "playing",
@@ -18,8 +20,9 @@ const GAME_STATES = Object.freeze({
   VICTORY: "victory"
 });
 const ALLOWED_STATE_TRANSITIONS = Object.freeze({
-  "main-menu": ["tutorial", "level-introduction"],
+  "main-menu": ["tutorial", "statistics", "level-introduction"],
   tutorial: ["main-menu", "level-introduction"],
+  statistics: ["main-menu"],
   "level-introduction": ["main-menu", "ready"],
   ready: ["playing", "main-menu"],
   playing: ["paused", "level-completed", "game-over", "victory"],
@@ -31,6 +34,7 @@ const ALLOWED_STATE_TRANSITIONS = Object.freeze({
 const HUD_STATUS_LABELS = Object.freeze({
   [GAME_STATES.MAIN_MENU]: "MAIN MENU",
   [GAME_STATES.TUTORIAL]: "HOW TO PLAY",
+  [GAME_STATES.STATISTICS]: "STATISTICS",
   [GAME_STATES.LEVEL_INTRODUCTION]: "INTRODUCTION",
   [GAME_STATES.READY]: "READY",
   [GAME_STATES.PLAYING]: "PLAYING",
@@ -129,6 +133,7 @@ let levelInstructions;
 let levelActionButton;
 let levelSecondaryActionButton;
 let levelTertiaryActionButton;
+let statisticsButton;
 let pauseButton;
 let musicToggleButton;
 let muteToggleButton;
@@ -145,6 +150,14 @@ let tutorialNextButton;
 let tutorialStartButton;
 let tutorialSkipButton;
 let tutorialMenuButton;
+let statisticsContent;
+let statisticsGamesStarted;
+let statisticsCompletions;
+let statisticsLevelOneCompletions;
+let statisticsLevelOneBestTime;
+let statisticsLevelTwoCompletions;
+let statisticsLevelTwoBestTime;
+let resetStatisticsButton;
 let audioContext;
 let masterGain;
 let musicGain;
@@ -152,6 +165,9 @@ let effectsGain;
 let musicOscillators = [];
 let musicLoopTimer = null;
 let activeSoundEffectVoices = 0;
+let gameStatistics = null;
+let statisticsRunLevel = null;
+let statisticsRunCompletionRecorded = false;
 
 const audioSettings = {
   musicEnabled: false,
@@ -187,7 +203,8 @@ const gameState = {
   },
   levelOne: {
     requiredGearCount: LEVEL_ONE_GEAR_TARGET,
-    completedGearIds: []
+    completedGearIds: [],
+    elapsedTime: 0
   },
   levelTwo: {
     elapsedTime: 0,
@@ -315,6 +332,7 @@ function initializeGame() {
   levelActionButton = document.getElementById("level-action");
   levelSecondaryActionButton = document.getElementById("level-secondary-action");
   levelTertiaryActionButton = document.getElementById("level-tertiary-action");
+  statisticsButton = document.getElementById("statistics-open-button");
   pauseButton = document.getElementById("pause-button");
   musicToggleButton = document.getElementById("music-toggle");
   muteToggleButton = document.getElementById("mute-toggle");
@@ -331,16 +349,30 @@ function initializeGame() {
   tutorialStartButton = document.getElementById("tutorial-start");
   tutorialSkipButton = document.getElementById("tutorial-skip");
   tutorialMenuButton = document.getElementById("tutorial-menu");
+  statisticsContent = document.getElementById("statistics-content");
+  statisticsGamesStarted = document.getElementById("statistics-games-started");
+  statisticsCompletions = document.getElementById("statistics-completions");
+  statisticsLevelOneCompletions = document.getElementById("statistics-level-one-completions");
+  statisticsLevelOneBestTime = document.getElementById("statistics-level-one-best-time");
+  statisticsLevelTwoCompletions = document.getElementById("statistics-level-two-completions");
+  statisticsLevelTwoBestTime = document.getElementById("statistics-level-two-best-time");
+  resetStatisticsButton = document.getElementById("reset-statistics-button");
 
   if (!levelOverlay || !levelDialog || !levelKicker || !levelTitle || !levelObjective || !levelInstructions ||
-      !levelActionButton || !levelSecondaryActionButton || !levelTertiaryActionButton || !pauseButton ||
+      !levelActionButton || !levelSecondaryActionButton || !levelTertiaryActionButton ||
+      !statisticsButton || !pauseButton ||
       !musicToggleButton || !muteToggleButton || !volumeSlider || !audioStatus ||
       !tutorialContent || !tutorialStepCount || !tutorialProgress || !tutorialSlide ||
       !tutorialTitle || !tutorialBody || !tutorialPreviousButton || !tutorialNextButton ||
-      !tutorialStartButton || !tutorialSkipButton || !tutorialMenuButton) {
+      !tutorialStartButton || !tutorialSkipButton || !tutorialMenuButton ||
+      !statisticsContent || !statisticsGamesStarted || !statisticsCompletions ||
+      !statisticsLevelOneCompletions || !statisticsLevelOneBestTime ||
+      !statisticsLevelTwoCompletions || !statisticsLevelTwoBestTime ||
+      !resetStatisticsButton) {
     throw new Error("The level interface could not be initialized.");
   }
 
+  gameStatistics = loadGameStatistics();
   visualEffects.reducedMotion = Boolean(
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
@@ -352,6 +384,8 @@ function initializeGame() {
   levelActionButton.addEventListener("click", handleLevelPrimaryAction);
   levelSecondaryActionButton.addEventListener("click", handleLevelSecondaryAction);
   levelTertiaryActionButton.addEventListener("click", handleLevelTertiaryAction);
+  statisticsButton.addEventListener("click", openStatistics);
+  resetStatisticsButton.addEventListener("click", resetGameStatistics);
   pauseButton.addEventListener("click", pauseGame);
   tutorialPreviousButton.addEventListener("click", showPreviousTutorialStep);
   tutorialNextButton.addEventListener("click", showNextTutorialStep);
@@ -367,6 +401,183 @@ function initializeGame() {
   gameState.isRunning = true;
   gameState.lastFrameTime = performance.now();
   gameState.animationFrameId = requestAnimationFrame(gameLoop);
+}
+
+function createDefaultGameStatistics() {
+  return {
+    totalGamesStarted: 0,
+    levels: {
+      levelOne: {
+        completions: 0,
+        bestTimeSeconds: null
+      },
+      levelTwo: {
+        completions: 0,
+        bestTimeSeconds: null
+      }
+    }
+  };
+}
+
+function normalizeStatisticsCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+function normalizeBestTime(value) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null;
+}
+
+function normalizeLevelStatistics(value) {
+  const levelStatistics = value && typeof value === "object" && !Array.isArray(value)
+    ? value
+    : {};
+
+  return {
+    completions: normalizeStatisticsCount(levelStatistics.completions),
+    bestTimeSeconds: normalizeBestTime(levelStatistics.bestTimeSeconds)
+  };
+}
+
+function loadGameStatistics() {
+  let serializedStatistics;
+  try {
+    serializedStatistics = window.localStorage.getItem(STATISTICS_STORAGE_KEY);
+  } catch (error) {
+    console.warn("Game statistics could not be read from local storage.", error);
+    return createDefaultGameStatistics();
+  }
+
+  if (serializedStatistics === null) {
+    return createDefaultGameStatistics();
+  }
+
+  let storedStatistics;
+  try {
+    storedStatistics = JSON.parse(serializedStatistics);
+  } catch (error) {
+    console.warn("Stored game statistics were invalid and have been ignored.", error);
+    return createDefaultGameStatistics();
+  }
+
+  if (!storedStatistics || typeof storedStatistics !== "object" || Array.isArray(storedStatistics)) {
+    console.warn("Stored game statistics were invalid and have been ignored.");
+    return createDefaultGameStatistics();
+  }
+
+  const storedLevels = storedStatistics.levels;
+  return {
+    totalGamesStarted: normalizeStatisticsCount(storedStatistics.totalGamesStarted),
+    levels: {
+      levelOne: normalizeLevelStatistics(storedLevels && storedLevels.levelOne),
+      levelTwo: normalizeLevelStatistics(storedLevels && storedLevels.levelTwo)
+    }
+  };
+}
+
+function saveGameStatistics() {
+  try {
+    window.localStorage.setItem(STATISTICS_STORAGE_KEY, JSON.stringify(gameStatistics));
+  } catch (error) {
+    console.warn("Game statistics could not be saved to local storage.", error);
+  }
+}
+
+function incrementStatisticsCount(value) {
+  return Math.min(Number.MAX_SAFE_INTEGER, value + 1);
+}
+
+function beginStatisticsRun(level) {
+  if (!gameStatistics) {
+    throw new Error("Game statistics have not been initialized.");
+  }
+
+  gameStatistics.totalGamesStarted = incrementStatisticsCount(gameStatistics.totalGamesStarted);
+  statisticsRunLevel = level;
+  statisticsRunCompletionRecorded = false;
+  saveGameStatistics();
+}
+
+function recordSuccessfulLevelCompletion(level) {
+  if (
+    !gameStatistics ||
+    statisticsRunLevel !== level ||
+    statisticsRunCompletionRecorded
+  ) {
+    return;
+  }
+
+  statisticsRunCompletionRecorded = true;
+  const levelKey = level === 1 ? "levelOne" : "levelTwo";
+  const levelStatistics = gameStatistics.levels[levelKey];
+  levelStatistics.completions = incrementStatisticsCount(levelStatistics.completions);
+
+  const elapsedTime = level === 1
+    ? gameState.levelOne.elapsedTime
+    : gameState.levelTwo.elapsedTime;
+  if (Number.isFinite(elapsedTime) && elapsedTime > 0) {
+    const completionTime = Math.round(elapsedTime * 1000) / 1000;
+    if (
+      levelStatistics.bestTimeSeconds === null ||
+      completionTime < levelStatistics.bestTimeSeconds
+    ) {
+      levelStatistics.bestTimeSeconds = completionTime;
+    }
+  }
+
+  saveGameStatistics();
+  renderGameStatistics();
+}
+
+function formatCompletionTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return "Not recorded";
+  }
+
+  const totalCentiseconds = Math.floor(seconds * 100);
+  const wholeSeconds = Math.floor(totalCentiseconds / 100);
+  const minutes = Math.floor(wholeSeconds / 60);
+  const displaySeconds = String(wholeSeconds % 60).padStart(2, "0");
+  const centiseconds = String(totalCentiseconds % 100).padStart(2, "0");
+  return `${minutes}:${displaySeconds}.${centiseconds}`;
+}
+
+function renderGameStatistics() {
+  if (!gameStatistics || !statisticsContent) {
+    return;
+  }
+
+  const levelOneStatistics = gameStatistics.levels.levelOne;
+  const levelTwoStatistics = gameStatistics.levels.levelTwo;
+  statisticsGamesStarted.textContent = gameStatistics.totalGamesStarted.toLocaleString();
+  statisticsCompletions.textContent = (
+    levelOneStatistics.completions + levelTwoStatistics.completions
+  ).toLocaleString();
+  statisticsLevelOneCompletions.textContent = levelOneStatistics.completions.toLocaleString();
+  statisticsLevelOneBestTime.textContent = formatCompletionTime(levelOneStatistics.bestTimeSeconds);
+  statisticsLevelTwoCompletions.textContent = levelTwoStatistics.completions.toLocaleString();
+  statisticsLevelTwoBestTime.textContent = formatCompletionTime(levelTwoStatistics.bestTimeSeconds);
+}
+
+function openStatistics() {
+  if (gameState.status === GAME_STATES.MAIN_MENU) {
+    transitionTo(GAME_STATES.STATISTICS);
+  }
+}
+
+function resetGameStatistics() {
+  if (gameState.status !== GAME_STATES.STATISTICS) {
+    return;
+  }
+
+  if (!window.confirm("Reset all Jade Stroboscope statistics? This cannot be undone.")) {
+    return;
+  }
+
+  gameStatistics = createDefaultGameStatistics();
+  saveGameStatistics();
+  renderGameStatistics();
 }
 
 function gameLoop(timestamp) {
@@ -904,6 +1115,7 @@ function updateGears(deltaTime) {
 function initializeLevelOne() {
   gameState.activeLevel = 1;
   gameState.readyRemaining = 0;
+  gameState.levelOne.elapsedTime = 0;
   gameState.levelOne.completedGearIds = [];
   resetGearAssembly();
   resetCounterweights();
@@ -942,11 +1154,18 @@ function transitionTo(nextStatus) {
     nextStatus === GAME_STATES.PAUSED ||
     nextStatus === GAME_STATES.MAIN_MENU ||
     nextStatus === GAME_STATES.TUTORIAL ||
+    nextStatus === GAME_STATES.STATISTICS ||
     nextStatus === GAME_STATES.LEVEL_COMPLETED ||
     nextStatus === GAME_STATES.GAME_OVER ||
     nextStatus === GAME_STATES.VICTORY
   ) {
     pauseBackgroundMusic();
+  }
+
+  if (nextStatus === GAME_STATES.LEVEL_COMPLETED) {
+    recordSuccessfulLevelCompletion(1);
+  } else if (nextStatus === GAME_STATES.VICTORY) {
+    recordSuccessfulLevelCompletion(2);
   }
 
   if (nextStatus === GAME_STATES.LEVEL_COMPLETED || nextStatus === GAME_STATES.VICTORY) {
@@ -1010,6 +1229,7 @@ function startLevelOne() {
     return;
   }
 
+  beginStatisticsRun(1);
   gameState.readyRemaining = 1;
   transitionTo(GAME_STATES.READY);
   if (audioSettings.musicEnabled) {
@@ -1026,6 +1246,7 @@ function startLevelTwo() {
     return;
   }
 
+  beginStatisticsRun(2);
   gameState.readyRemaining = 1;
   transitionTo(GAME_STATES.READY);
   if (audioSettings.musicEnabled) {
@@ -1044,6 +1265,7 @@ function restartCurrentLevel() {
     initializeLevelTwo();
   }
 
+  beginStatisticsRun(gameState.activeLevel);
   gameState.readyRemaining = 1;
   transitionTo(GAME_STATES.READY);
   if (audioSettings.musicEnabled) {
@@ -1080,6 +1302,7 @@ function updateLevelOne(deltaTime) {
   }
 
   if (gameState.status === GAME_STATES.PLAYING) {
+    gameState.levelOne.elapsedTime += deltaTime;
     updateGears(deltaTime);
   }
 }
@@ -1183,10 +1406,16 @@ function renderLevelOverlay() {
   levelOverlay.dataset.state = status;
   levelDialog.setAttribute(
     "aria-labelledby",
-    status === GAME_STATES.TUTORIAL ? "tutorial-title" : "level-title"
+    status === GAME_STATES.TUTORIAL
+      ? "tutorial-title"
+      : status === GAME_STATES.STATISTICS
+        ? "statistics-title"
+        : "level-title"
   );
   levelOverlay.hidden = status === "playing";
   tutorialContent.hidden = status !== GAME_STATES.TUTORIAL;
+  statisticsContent.hidden = status !== GAME_STATES.STATISTICS;
+  statisticsButton.hidden = status !== GAME_STATES.MAIN_MENU;
   levelActionButton.hidden = true;
   levelSecondaryActionButton.hidden = true;
   levelTertiaryActionButton.hidden = true;
@@ -1195,6 +1424,14 @@ function renderLevelOverlay() {
 
   if (status === GAME_STATES.TUTORIAL) {
     renderTutorialStep();
+    return;
+  }
+
+  if (status === GAME_STATES.STATISTICS) {
+    levelKicker.textContent = "RECORDS OF THE GARDEN";
+    levelTitle.textContent = "Game Statistics";
+    renderGameStatistics();
+    setOverlayActions(null, null, "Back to Menu");
     return;
   }
 
@@ -1428,7 +1665,11 @@ function handleLevelSecondaryAction() {
 function handleLevelTertiaryAction() {
   if (gameState.status === GAME_STATES.MAIN_MENU) {
     openTutorial();
-  } else if (gameState.status === GAME_STATES.PAUSED || gameState.status === GAME_STATES.LEVEL_COMPLETED) {
+  } else if (
+    gameState.status === GAME_STATES.STATISTICS ||
+    gameState.status === GAME_STATES.PAUSED ||
+    gameState.status === GAME_STATES.LEVEL_COMPLETED
+  ) {
     initializeMainMenu();
   }
 }
