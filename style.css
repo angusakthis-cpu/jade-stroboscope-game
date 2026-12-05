@@ -325,6 +325,292 @@ h1 {
   transition-duration: 60ms;
 }
 
+#level-overlay[data-state="main-menu"] #level-tertiary-action {
+  flex: 1 0 100%;
+  max-width: 14rem;
+}
+
+#level-overlay[data-state="tutorial"] {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgb(91 135 104 / 20%), transparent 62%),
+    rgb(5 12 13 / 82%);
+}
+
+#level-overlay[data-state="tutorial"] .level-card {
+  width: min(100%, 700px);
+  padding: clamp(1.1rem, 3vw, 2rem);
+  border-color: rgb(202 185 121 / 82%);
+  background:
+    radial-gradient(ellipse at 50% 0, rgb(107 157 115 / 20%), transparent 72%),
+    linear-gradient(145deg, #1b302a, #101b1a 72%);
+  text-align: left;
+  animation: tutorial-card-arrive 260ms ease both;
+}
+
+#level-overlay[data-state="tutorial"] .level-kicker,
+#level-overlay[data-state="tutorial"] #level-title,
+#level-overlay[data-state="tutorial"] .level-objective,
+#level-overlay[data-state="tutorial"] .level-instructions,
+#level-overlay[data-state="tutorial"] .level-actions {
+  display: none;
+}
+
+.tutorial-content[hidden] {
+  display: none;
+}
+
+.tutorial-content {
+  color: #e7dfc5;
+  font-family: Arial, sans-serif;
+}
+
+.tutorial-header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.tutorial-kicker,
+.tutorial-step-count {
+  margin: 0;
+  font: 600 0.68rem/1.4 Arial, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.tutorial-kicker {
+  color: #c3b77f;
+}
+
+.tutorial-step-count {
+  color: #d7cb91;
+  letter-spacing: 0.08em;
+}
+
+.tutorial-progress {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 0.4rem;
+}
+
+.tutorial-progress-step {
+  position: relative;
+  width: 2.4rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 180ms ease;
+}
+
+.tutorial-progress-step::before {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 0.28rem;
+  border-radius: 999px;
+  background: rgb(190 169 111 / 28%);
+  content: "";
+  transform: translateY(-50%);
+  transition: background-color 180ms ease;
+}
+
+.tutorial-progress-step:hover {
+  transform: translateY(-1px);
+}
+
+.tutorial-progress-step:hover::before {
+  background: rgb(190 169 111 / 65%);
+}
+
+.tutorial-progress-step.is-current {
+  background: transparent;
+}
+
+.tutorial-progress-step.is-current::before {
+  background: #c9bd82;
+  box-shadow: 0 0 0.75rem rgb(190 169 111 / 35%);
+}
+
+.tutorial-progress-step:focus-visible,
+.tutorial-button:focus-visible,
+.tutorial-text-button:focus-visible {
+  outline: 2px solid #e8ddb8;
+  outline-offset: 3px;
+}
+
+.tutorial-slide {
+  min-height: 7rem;
+  padding: 0.85rem 1rem 0.95rem;
+  border: 1px solid rgb(190 169 111 / 30%);
+  border-radius: 0.35rem;
+  background:
+    radial-gradient(ellipse at 0 0, rgb(107 157 115 / 11%), transparent 68%),
+    rgb(8 19 18 / 55%);
+}
+
+.tutorial-slide-entering {
+  animation: tutorial-slide-arrive 220ms ease both;
+}
+
+.tutorial-slide h3,
+.tutorial-controls h3 {
+  margin: 0;
+  color: #f0e5c4;
+  font: 500 1.15rem/1.3 Georgia, "Times New Roman", serif;
+}
+
+.tutorial-slide p {
+  margin: 0.5rem 0 0;
+  color: #c5c8b7;
+  font-size: 0.87rem;
+  line-height: 1.55;
+}
+
+.tutorial-controls {
+  margin-top: 0.8rem;
+}
+
+.tutorial-controls h3 {
+  color: #d7cb91;
+  font: 600 0.68rem/1.4 Arial, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.tutorial-controls ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.8rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tutorial-controls li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  color: #b6b9a8;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.tutorial-controls kbd,
+.tutorial-mouse-icon {
+  flex: 0 0 auto;
+  padding: 0.16rem 0.36rem;
+  border: 1px solid rgb(190 169 111 / 48%);
+  border-radius: 0.2rem;
+  background: #172622;
+  color: #eee2bd;
+  font: 600 0.65rem/1.3 Arial, sans-serif;
+}
+
+.tutorial-navigation,
+.tutorial-exit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+}
+
+.tutorial-navigation {
+  margin-top: 1rem;
+}
+
+.tutorial-exit-actions {
+  justify-content: center;
+  gap: 1.25rem;
+  margin-top: 0.5rem;
+}
+
+.tutorial-button {
+  min-width: 7rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #c7b77e;
+  border-radius: 0.25rem;
+  background: linear-gradient(140deg, #75845e, #45654c);
+  color: #f1e8c9;
+  cursor: pointer;
+  font: 600 0.75rem/1.2 Arial, sans-serif;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  transition: transform 150ms ease, filter 150ms ease, background-color 150ms ease;
+}
+
+.tutorial-button:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+.tutorial-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.tutorial-button:disabled {
+  border-color: rgb(190 169 111 / 25%);
+  background: #182321;
+  color: #777f73;
+  cursor: not-allowed;
+}
+
+.tutorial-button-secondary {
+  border-color: rgb(190 169 111 / 55%);
+  background: #182624;
+  color: #d0c8a9;
+}
+
+.tutorial-button-primary {
+  margin-left: auto;
+}
+
+.tutorial-text-button {
+  padding: 0.35rem;
+  border: 0;
+  background: transparent;
+  color: #b6b9a8;
+  cursor: pointer;
+  font: 600 0.68rem/1.4 Arial, sans-serif;
+  letter-spacing: 0.07em;
+  text-decoration: underline;
+  text-decoration-color: rgb(190 169 111 / 55%);
+  text-underline-offset: 0.2rem;
+  text-transform: uppercase;
+}
+
+.tutorial-text-button:hover {
+  color: #eee2bd;
+  text-decoration-color: #d7cb91;
+}
+
+@keyframes tutorial-card-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tutorial-slide-arrive {
+  from {
+    opacity: 0.5;
+    transform: translateY(0.3rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 #game-canvas {
   position: relative;
   z-index: 2;
@@ -462,6 +748,12 @@ h1 {
     overflow-y: auto;
   }
 
+  #level-overlay[data-state="tutorial"] .level-card {
+    width: min(100%, 560px);
+    max-height: calc(100vh - 2rem);
+    padding: 1rem;
+  }
+
   .level-action {
     display: block;
     width: min(100%, 14rem);
@@ -471,6 +763,35 @@ h1 {
 
   .level-actions {
     flex-direction: column;
+  }
+
+  .tutorial-controls ul {
+    grid-template-columns: 1fr;
+    gap: 0.38rem;
+  }
+
+  .tutorial-controls li {
+    font-size: 0.69rem;
+  }
+
+  .tutorial-slide {
+    min-height: 0;
+    padding: 0.75rem;
+  }
+
+  .tutorial-slide p {
+    font-size: 0.8rem;
+  }
+
+  .tutorial-navigation {
+    gap: 0.4rem;
+    margin-top: 0.75rem;
+  }
+
+  .tutorial-button {
+    min-width: 0;
+    padding: 0.62rem 0.7rem;
+    font-size: 0.68rem;
   }
 
   #level-overlay[data-state="main-menu"] .level-actions .level-action {
@@ -536,7 +857,12 @@ h1 {
 
 @media (prefers-reduced-motion: reduce) {
   #level-overlay,
-  #level-overlay[data-state="main-menu"] .level-action {
+  #level-overlay[data-state="main-menu"] .level-action,
+  #level-overlay[data-state="tutorial"] .level-card,
+  .tutorial-slide-entering,
+  .tutorial-progress-step,
+  .tutorial-button {
     transition: none;
+    animation: none;
   }
 }

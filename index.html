@@ -32,6 +32,7 @@
         <div class="level-overlay" id="level-overlay">
           <div
             class="level-card"
+            id="level-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="level-title"
@@ -46,6 +47,41 @@
               Press Space at the right moment. Each successful freeze lasts 2.5 seconds.
               Press Enter or use the button below to begin.
             </p>
+            <section class="tutorial-content" id="tutorial-content" hidden aria-labelledby="tutorial-title">
+              <header class="tutorial-header">
+                <p class="tutorial-kicker">A FIELD GUIDE TO THE GARDEN</p>
+                <p class="tutorial-step-count" id="tutorial-step-count" aria-live="polite">1 / 5</p>
+                <div class="tutorial-progress" id="tutorial-progress" role="group" aria-label="Choose a tutorial step">
+                  <button class="tutorial-progress-step" type="button" data-step="0" aria-label="Step 1: Game Objective"></button>
+                  <button class="tutorial-progress-step" type="button" data-step="1" aria-label="Step 2: Understanding the Gears"></button>
+                  <button class="tutorial-progress-step" type="button" data-step="2" aria-label="Step 3: Stroboscope Flash"></button>
+                  <button class="tutorial-progress-step" type="button" data-step="3" aria-label="Step 4: Gameplay Strategy"></button>
+                  <button class="tutorial-progress-step" type="button" data-step="4" aria-label="Step 5: Level Differences"></button>
+                </div>
+              </header>
+              <article class="tutorial-slide" id="tutorial-slide" tabindex="-1" aria-live="polite">
+                <h3 id="tutorial-title">Game Objective</h3>
+                <p id="tutorial-body"></p>
+              </article>
+              <section class="tutorial-controls" aria-labelledby="tutorial-controls-title">
+                <h3 id="tutorial-controls-title">Controls</h3>
+                <ul>
+                  <li><kbd>Space</kbd><span>Flash while playing</span></li>
+                  <li><kbd>P</kbd> / <kbd>Esc</kbd><span>Pause or resume</span></li>
+                  <li><kbd>Enter</kbd><span>Start or replay from menu, intro, and result screens</span></li>
+                  <li><span class="tutorial-mouse-icon" aria-hidden="true">Mouse</span><span>Click menu, pause, and audio controls; gameplay uses the keyboard</span></li>
+                </ul>
+              </section>
+              <div class="tutorial-navigation">
+                <button class="tutorial-button tutorial-button-secondary" id="tutorial-previous" type="button">Previous</button>
+                <button class="tutorial-button" id="tutorial-next" type="button">Next</button>
+                <button class="tutorial-button tutorial-button-primary" id="tutorial-start" type="button" hidden>Start Playing</button>
+              </div>
+              <div class="tutorial-exit-actions">
+                <button class="tutorial-text-button" id="tutorial-skip" type="button">Skip Tutorial</button>
+                <button class="tutorial-text-button" id="tutorial-menu" type="button">Back to Menu</button>
+              </div>
+            </section>
             <div class="level-actions">
               <button class="level-action" id="level-action" type="button">Start Level 1</button>
               <button

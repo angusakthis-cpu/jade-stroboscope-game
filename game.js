@@ -8,6 +8,7 @@ const LEVEL_TWO_MAX_PRESSURE = 100;
 const LEVEL_TWO_MAX_COUNTERWEIGHT_DAMAGE = 3;
 const GAME_STATES = Object.freeze({
   MAIN_MENU: "main-menu",
+  TUTORIAL: "tutorial",
   LEVEL_INTRODUCTION: "level-introduction",
   READY: "ready",
   PLAYING: "playing",
@@ -17,7 +18,8 @@ const GAME_STATES = Object.freeze({
   VICTORY: "victory"
 });
 const ALLOWED_STATE_TRANSITIONS = Object.freeze({
-  "main-menu": ["level-introduction"],
+  "main-menu": ["tutorial", "level-introduction"],
+  tutorial: ["main-menu", "level-introduction"],
   "level-introduction": ["main-menu", "ready"],
   ready: ["playing", "main-menu"],
   playing: ["paused", "level-completed", "game-over", "victory"],
@@ -28,6 +30,7 @@ const ALLOWED_STATE_TRANSITIONS = Object.freeze({
 });
 const HUD_STATUS_LABELS = Object.freeze({
   [GAME_STATES.MAIN_MENU]: "MAIN MENU",
+  [GAME_STATES.TUTORIAL]: "HOW TO PLAY",
   [GAME_STATES.LEVEL_INTRODUCTION]: "INTRODUCTION",
   [GAME_STATES.READY]: "READY",
   [GAME_STATES.PLAYING]: "PLAYING",
@@ -36,6 +39,28 @@ const HUD_STATUS_LABELS = Object.freeze({
   [GAME_STATES.GAME_OVER]: "GAME OVER",
   [GAME_STATES.VICTORY]: "VICTORY"
 });
+const TUTORIAL_STEPS = Object.freeze([
+  {
+    title: "Game Objective",
+    body: "A two-node stroboscope is mounted on the jade tablet. Watch the two turning gears and flash when a gear reaches its safe boarding gap. Secure both gears to complete the trial."
+  },
+  {
+    title: "Understanding the Gears",
+    body: "Each gear turns independently around its own node. Watch the gear indicators in the HUD: SAFE GAP marks a brief safe timing window, while ROTATING means keep watching. Both gears must be secured."
+  },
+  {
+    title: "Stroboscope Flash",
+    body: "Press Space to fire a brief stroboscope flash through the shutter discs. A gear freezes only when its safe gap is aligned and the assembly is correctly positioned. A successful freeze lasts 2.5 seconds; the flash recharges in 1.2 seconds."
+  },
+  {
+    title: "Gameplay Strategy",
+    body: "Watch one gear at a time and wait for its SAFE GAP indicator. Press Space once during that window, then use the HUD progress to see what remains. If you miss, wait for the next opening; keep an eye on the recharge indicator."
+  },
+  {
+    title: "Level Differences",
+    body: "Level 1 is an introduction to the imperial terrace and its two basic gear-and-stroboscope challenges. Level 2 is the high-pressure finale: moving, cracking stone counterweights raise the danger, while pressure increases fog and makes timing more demanding."
+  }
+]);
 const MAX_SIMULTANEOUS_SOUND_EFFECTS = 8;
 const MUSIC_NOTES = [392, 523.25, 587.33, 523.25, 440, 523.25];
 const SOUND_EFFECTS = Object.freeze({
@@ -72,6 +97,7 @@ const STAR_POSITIONS = [
 let canvas;
 let context;
 let levelOverlay;
+let levelDialog;
 let levelKicker;
 let levelTitle;
 let levelObjective;
@@ -84,6 +110,17 @@ let musicToggleButton;
 let muteToggleButton;
 let volumeSlider;
 let audioStatus;
+let tutorialContent;
+let tutorialStepCount;
+let tutorialProgress;
+let tutorialSlide;
+let tutorialTitle;
+let tutorialBody;
+let tutorialPreviousButton;
+let tutorialNextButton;
+let tutorialStartButton;
+let tutorialSkipButton;
+let tutorialMenuButton;
 let audioContext;
 let masterGain;
 let musicGain;
@@ -111,6 +148,7 @@ const gameState = {
   activeLevel: 1,
   status: GAME_STATES.MAIN_MENU,
   levelTwoUnlocked: false,
+  tutorialStep: 0,
   readyRemaining: 0,
   input: {
     spaceHeld: false
@@ -241,6 +279,7 @@ function initializeGame() {
   }
 
   levelOverlay = document.getElementById("level-overlay");
+  levelDialog = document.getElementById("level-dialog");
   levelKicker = document.getElementById("level-kicker");
   levelTitle = document.getElementById("level-title");
   levelObjective = document.getElementById("level-objective");
@@ -253,10 +292,24 @@ function initializeGame() {
   muteToggleButton = document.getElementById("mute-toggle");
   volumeSlider = document.getElementById("audio-volume");
   audioStatus = document.getElementById("audio-status");
+  tutorialContent = document.getElementById("tutorial-content");
+  tutorialStepCount = document.getElementById("tutorial-step-count");
+  tutorialProgress = document.getElementById("tutorial-progress");
+  tutorialSlide = document.getElementById("tutorial-slide");
+  tutorialTitle = document.getElementById("tutorial-title");
+  tutorialBody = document.getElementById("tutorial-body");
+  tutorialPreviousButton = document.getElementById("tutorial-previous");
+  tutorialNextButton = document.getElementById("tutorial-next");
+  tutorialStartButton = document.getElementById("tutorial-start");
+  tutorialSkipButton = document.getElementById("tutorial-skip");
+  tutorialMenuButton = document.getElementById("tutorial-menu");
 
-  if (!levelOverlay || !levelKicker || !levelTitle || !levelObjective || !levelInstructions ||
+  if (!levelOverlay || !levelDialog || !levelKicker || !levelTitle || !levelObjective || !levelInstructions ||
       !levelActionButton || !levelSecondaryActionButton || !levelTertiaryActionButton || !pauseButton ||
-      !musicToggleButton || !muteToggleButton || !volumeSlider || !audioStatus) {
+      !musicToggleButton || !muteToggleButton || !volumeSlider || !audioStatus ||
+      !tutorialContent || !tutorialStepCount || !tutorialProgress || !tutorialSlide ||
+      !tutorialTitle || !tutorialBody || !tutorialPreviousButton || !tutorialNextButton ||
+      !tutorialStartButton || !tutorialSkipButton || !tutorialMenuButton) {
     throw new Error("The level interface could not be initialized.");
   }
 
@@ -269,6 +322,12 @@ function initializeGame() {
   levelSecondaryActionButton.addEventListener("click", handleLevelSecondaryAction);
   levelTertiaryActionButton.addEventListener("click", handleLevelTertiaryAction);
   pauseButton.addEventListener("click", pauseGame);
+  tutorialPreviousButton.addEventListener("click", showPreviousTutorialStep);
+  tutorialNextButton.addEventListener("click", showNextTutorialStep);
+  tutorialStartButton.addEventListener("click", startTutorialLevel);
+  tutorialSkipButton.addEventListener("click", returnToMainMenu);
+  tutorialMenuButton.addEventListener("click", returnToMainMenu);
+  tutorialProgress.addEventListener("click", handleTutorialProgressClick);
   musicToggleButton.addEventListener("click", handleMusicToggle);
   muteToggleButton.addEventListener("click", handleMuteToggle);
   volumeSlider.addEventListener("input", handleVolumeChange);
@@ -805,6 +864,7 @@ function transitionTo(nextStatus) {
   if (
     nextStatus === GAME_STATES.PAUSED ||
     nextStatus === GAME_STATES.MAIN_MENU ||
+    nextStatus === GAME_STATES.TUTORIAL ||
     nextStatus === GAME_STATES.LEVEL_COMPLETED ||
     nextStatus === GAME_STATES.GAME_OVER ||
     nextStatus === GAME_STATES.VICTORY
@@ -1040,12 +1100,22 @@ function failLevelTwo(reason) {
 function renderLevelOverlay() {
   const status = gameState.status;
   levelOverlay.dataset.state = status;
+  levelDialog.setAttribute(
+    "aria-labelledby",
+    status === GAME_STATES.TUTORIAL ? "tutorial-title" : "level-title"
+  );
   levelOverlay.hidden = status === "playing";
+  tutorialContent.hidden = status !== GAME_STATES.TUTORIAL;
   levelActionButton.hidden = true;
   levelSecondaryActionButton.hidden = true;
   levelTertiaryActionButton.hidden = true;
   levelSecondaryActionButton.disabled = false;
   pauseButton.hidden = status !== GAME_STATES.PLAYING;
+
+  if (status === GAME_STATES.TUTORIAL) {
+    renderTutorialStep();
+    return;
+  }
 
   if (status === GAME_STATES.MAIN_MENU) {
     levelKicker.textContent = "IMPERIAL TERRACE · NIGHTFALL";
@@ -1055,7 +1125,7 @@ function renderLevelOverlay() {
     setOverlayActions(
       "Start Level 1",
       gameState.levelTwoUnlocked ? "Start Level 2" : "Level 2 · Locked",
-      null
+      "How to Play"
     );
     levelSecondaryActionButton.disabled = !gameState.levelTwoUnlocked;
     return;
@@ -1137,6 +1207,100 @@ function renderLevelIntroduction() {
   setOverlayActions("Begin Level 2", "Main Menu", null);
 }
 
+function openTutorial() {
+  if (gameState.status !== GAME_STATES.MAIN_MENU) {
+    return;
+  }
+
+  gameState.tutorialStep = 0;
+  transitionTo(GAME_STATES.TUTORIAL);
+  tutorialNextButton.focus();
+}
+
+function renderTutorialStep() {
+  const stepIndex = gameState.tutorialStep;
+  const step = TUTORIAL_STEPS[stepIndex];
+  if (!step) {
+    throw new Error(`Unknown tutorial step: ${stepIndex}`);
+  }
+
+  tutorialStepCount.textContent = `${stepIndex + 1} / ${TUTORIAL_STEPS.length}`;
+  tutorialTitle.textContent = step.title;
+  tutorialBody.textContent = step.body;
+  tutorialPreviousButton.disabled = stepIndex === 0;
+  tutorialNextButton.hidden = stepIndex === TUTORIAL_STEPS.length - 1;
+  tutorialStartButton.hidden = stepIndex !== TUTORIAL_STEPS.length - 1;
+
+  tutorialProgress.querySelectorAll("[data-step]").forEach(function (button) {
+    const isCurrentStep = Number(button.dataset.step) === stepIndex;
+    button.classList.toggle("is-current", isCurrentStep);
+    if (isCurrentStep) {
+      button.setAttribute("aria-current", "step");
+    } else {
+      button.removeAttribute("aria-current");
+    }
+  });
+
+  tutorialSlide.classList.remove("tutorial-slide-entering");
+  void tutorialSlide.offsetWidth;
+  tutorialSlide.classList.add("tutorial-slide-entering");
+}
+
+function showPreviousTutorialStep() {
+  if (
+    gameState.status !== GAME_STATES.TUTORIAL ||
+    gameState.tutorialStep <= 0
+  ) {
+    return;
+  }
+
+  gameState.tutorialStep -= 1;
+  renderTutorialStep();
+}
+
+function showNextTutorialStep() {
+  if (
+    gameState.status !== GAME_STATES.TUTORIAL ||
+    gameState.tutorialStep >= TUTORIAL_STEPS.length - 1
+  ) {
+    return;
+  }
+
+  gameState.tutorialStep += 1;
+  renderTutorialStep();
+}
+
+function handleTutorialProgressClick(event) {
+  const stepButton = event.target.closest("[data-step]");
+  if (
+    gameState.status !== GAME_STATES.TUTORIAL ||
+    !stepButton ||
+    !tutorialProgress.contains(stepButton)
+  ) {
+    return;
+  }
+
+  gameState.tutorialStep = Number(stepButton.dataset.step);
+  renderTutorialStep();
+}
+
+function returnToMainMenu() {
+  if (gameState.status === GAME_STATES.TUTORIAL) {
+    initializeMainMenu();
+  }
+}
+
+function startTutorialLevel() {
+  if (
+    gameState.status !== GAME_STATES.TUTORIAL ||
+    gameState.tutorialStep !== TUTORIAL_STEPS.length - 1
+  ) {
+    return;
+  }
+
+  initializeLevelOne();
+}
+
 function setOverlayActions(primaryLabel, secondaryLabel, tertiaryLabel) {
   levelActionButton.textContent = primaryLabel;
   levelActionButton.hidden = !primaryLabel;
@@ -1181,7 +1345,9 @@ function handleLevelSecondaryAction() {
 }
 
 function handleLevelTertiaryAction() {
-  if (gameState.status === GAME_STATES.PAUSED || gameState.status === GAME_STATES.LEVEL_COMPLETED) {
+  if (gameState.status === GAME_STATES.MAIN_MENU) {
+    openTutorial();
+  } else if (gameState.status === GAME_STATES.PAUSED || gameState.status === GAME_STATES.LEVEL_COMPLETED) {
     initializeMainMenu();
   }
 }
@@ -2071,6 +2237,9 @@ function getGameStatusColor() {
 function getHudInstruction() {
   if (gameState.status === GAME_STATES.PAUSED) {
     return "P / ESC TO RESUME";
+  }
+  if (gameState.status === GAME_STATES.TUTORIAL) {
+    return "FOLLOW THE FIELD GUIDE";
   }
   if (gameState.status === GAME_STATES.MAIN_MENU) {
     return "CHOOSE A LEVEL TO BEGIN";
