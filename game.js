@@ -23,6 +23,28 @@ const gameState = {
   fogOffset: 0
 };
 
+// Scene objects are kept separate from drawing code for future gameplay work.
+const gameObjects = {
+  tablet: {
+    x: 500,
+    y: 476,
+    width: 400,
+    height: 155
+  },
+  nodes: [
+    { id: "node-one", label: "NODE I", x: 424, y: 478, color: "#e5c779" },
+    { id: "node-two", label: "NODE II", x: 576, y: 478, color: "#8fd5a3" }
+  ],
+  gears: [
+    { id: "gear-one", x: 424, y: 478, radius: 36, toothCount: 12, rotationAngle: 0, rotationSpeed: 0.45 },
+    { id: "gear-two", x: 576, y: 478, radius: 36, toothCount: 12, rotationAngle: 0, rotationSpeed: -0.45 }
+  ],
+  shutterDiscs: [
+    { id: "shutter-one", x: 424, y: 478, radius: 23, rotationAngle: 0, rotationSpeed: 0, slitCount: 3, apertureAngle: Math.PI / 3 },
+    { id: "shutter-two", x: 576, y: 478, radius: 23, rotationAngle: 0, rotationSpeed: 0, slitCount: 3, apertureAngle: Math.PI / 3 }
+  ]
+};
+
 function initializeGame() {
   canvas = document.getElementById("game-canvas");
 
@@ -60,6 +82,8 @@ function updateGame(timestamp) {
   gameState.fogOffset = (gameState.elapsedTime * 0.008) % 1200;
   gameState.frameCount += 1;
   gameState.lastFrameTime = timestamp;
+
+  updateGears(deltaTime / 1000);
 }
 
 function renderGame() {
@@ -73,6 +97,8 @@ function renderGame() {
   drawFog();
   drawGardenLanterns();
   drawForegroundPlants();
+  drawJadeTablet(gameObjects.tablet);
+  drawStroboscopeAssembly();
 }
 
 function drawNightSky() {
@@ -381,6 +407,211 @@ function drawForegroundPlants() {
   context.fillStyle = "rgba(166, 146, 87, 0.26)";
   context.fillRect(483, 435, 34, 3);
   context.fillRect(475, 479, 50, 3);
+}
+
+function updateGears(deltaTime) {
+  gameObjects.gears.forEach(function (gear) {
+    gear.rotationAngle += gear.rotationSpeed * deltaTime;
+  });
+}
+
+function drawJadeTablet(tablet) {
+  context.save();
+
+  context.fillStyle = "rgba(4, 12, 11, 0.54)";
+  context.beginPath();
+  context.ellipse(tablet.x, tablet.y + 75, tablet.width * 0.53, 26, 0, 0, Math.PI * 2);
+  context.fill();
+
+  drawPolygon([[300, 536], [700, 536], [684, 561], [316, 561]], "#1b2824");
+  drawPolygon([[300, 536], [700, 536], [670, 408], [330, 408]], "#123b35");
+  drawPolygon([[310, 529], [690, 529], [665, 416], [335, 416]], "#39735c");
+  drawPolygon([[321, 522], [679, 522], [657, 423], [343, 423]], "#19483d");
+
+  context.strokeStyle = "rgba(206, 186, 120, 0.92)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(330, 410);
+  context.lineTo(670, 410);
+  context.lineTo(700, 536);
+  context.lineTo(300, 536);
+  context.closePath();
+  context.stroke();
+
+  context.strokeStyle = "rgba(132, 190, 143, 0.7)";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(343, 423);
+  context.lineTo(657, 423);
+  context.lineTo(679, 522);
+  context.lineTo(321, 522);
+  context.closePath();
+  context.stroke();
+
+  context.fillStyle = "#d2c48e";
+  context.font = "600 12px Georgia, serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText("JADE STROBOSCOPE", tablet.x, 440);
+
+  context.strokeStyle = "rgba(194, 177, 115, 0.42)";
+  context.beginPath();
+  context.moveTo(455, 440);
+  context.lineTo(545, 440);
+  context.moveTo(478, 447);
+  context.lineTo(522, 447);
+  context.stroke();
+  context.restore();
+}
+
+function drawStroboscopeAssembly() {
+  drawAssemblyLinkage();
+
+  gameObjects.gears.forEach(drawGear);
+  gameObjects.shutterDiscs.forEach(drawShutterDisc);
+  gameObjects.nodes.forEach(drawStroboscopeNode);
+}
+
+function drawAssemblyLinkage() {
+  const firstNode = gameObjects.nodes[0];
+  const secondNode = gameObjects.nodes[1];
+  const connectorGradient = context.createLinearGradient(firstNode.x, firstNode.y, secondNode.x, secondNode.y);
+  connectorGradient.addColorStop(0, "#8f7547");
+  connectorGradient.addColorStop(0.5, "#d0bd7d");
+  connectorGradient.addColorStop(1, "#8f7547");
+
+  context.strokeStyle = "#102a25";
+  context.lineWidth = 11;
+  context.beginPath();
+  context.moveTo(firstNode.x, firstNode.y);
+  context.lineTo(secondNode.x, secondNode.y);
+  context.stroke();
+
+  context.strokeStyle = connectorGradient;
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(firstNode.x, firstNode.y);
+  context.lineTo(secondNode.x, secondNode.y);
+  context.stroke();
+
+  context.fillStyle = "#d0bd7d";
+  [firstNode, secondNode].forEach(function (node) {
+    context.beginPath();
+    context.arc(node.x, node.y, 5, 0, Math.PI * 2);
+    context.fill();
+  });
+}
+
+function drawGear(gear) {
+  context.save();
+  context.translate(gear.x, gear.y);
+  context.rotate(gear.rotationAngle);
+
+  const rootRadius = gear.radius - 6;
+  const gearGradient = context.createLinearGradient(-gear.radius, -gear.radius, gear.radius, gear.radius);
+  gearGradient.addColorStop(0, "#d2bd7c");
+  gearGradient.addColorStop(0.5, "#8e8155");
+  gearGradient.addColorStop(1, "#5a6246");
+  context.fillStyle = gearGradient;
+  context.strokeStyle = "#d0bd83";
+  context.lineWidth = 1.5;
+  context.beginPath();
+
+  for (let tooth = 0; tooth < gear.toothCount; tooth += 1) {
+    const toothAngle = (Math.PI * 2 * tooth) / gear.toothCount;
+    const toothPoints = [
+      [rootRadius, toothAngle],
+      [gear.radius, toothAngle + 0.08],
+      [gear.radius, toothAngle + 0.25],
+      [rootRadius, toothAngle + 0.34]
+    ];
+
+    toothPoints.forEach(function (point, index) {
+      const x = Math.cos(point[1]) * point[0];
+      const y = Math.sin(point[1]) * point[0];
+      if (tooth === 0 && index === 0) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+    });
+  }
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = "#174238";
+  context.beginPath();
+  context.arc(0, 0, rootRadius - 2, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "rgba(207, 190, 132, 0.76)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(0, 0, rootRadius - 3, 0, Math.PI * 2);
+  context.stroke();
+  context.restore();
+}
+
+function drawShutterDisc(disc) {
+  context.save();
+  context.translate(disc.x, disc.y);
+  context.rotate(disc.rotationAngle);
+
+  const discGradient = context.createRadialGradient(-7, -9, 2, 0, 0, disc.radius);
+  discGradient.addColorStop(0, "#b6c798");
+  discGradient.addColorStop(0.55, "#527d61");
+  discGradient.addColorStop(1, "#254c40");
+  context.fillStyle = discGradient;
+  context.beginPath();
+  context.arc(0, 0, disc.radius, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = "#d2bf84";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.arc(0, 0, disc.radius - 1, 0, Math.PI * 2);
+  context.stroke();
+
+  context.fillStyle = "rgba(9, 31, 26, 0.82)";
+  for (let slit = 0; slit < disc.slitCount; slit += 1) {
+    const startAngle = (Math.PI * 2 * slit) / disc.slitCount;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.arc(0, 0, disc.radius - 5, startAngle, startAngle + disc.apertureAngle);
+    context.closePath();
+    context.fill();
+  }
+
+  context.strokeStyle = "rgba(222, 220, 174, 0.76)";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.arc(0, 0, 8, 0, Math.PI * 2);
+  context.stroke();
+  context.restore();
+}
+
+function drawStroboscopeNode(node) {
+  const nodeGlow = context.createRadialGradient(node.x, node.y, 1, node.x, node.y, 18);
+  nodeGlow.addColorStop(0, `${node.color}99`);
+  nodeGlow.addColorStop(1, `${node.color}00`);
+  context.fillStyle = nodeGlow;
+  context.beginPath();
+  context.arc(node.x, node.y, 18, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = node.color;
+  context.strokeStyle = "#efe3b9";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.arc(node.x, node.y, 6, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = "#e0d5aa";
+  context.font = "10px Arial, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(node.label, node.x, node.y + 39);
 }
 
 function drawFog() {
