@@ -101,6 +101,83 @@ h1 {
   background: linear-gradient(180deg, #384033, #1c2721);
 }
 
+#level-overlay {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  background: rgb(5 12 13 / 76%);
+  backdrop-filter: blur(3px);
+}
+
+#level-overlay[hidden] {
+  display: none;
+}
+
+.level-card {
+  width: min(100%, 520px);
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid rgb(190 169 111 / 72%);
+  border-radius: 0.45rem;
+  background:
+    radial-gradient(ellipse at 50% 0, rgb(99 139 103 / 18%), transparent 72%),
+    linear-gradient(145deg, #182624, #0d1718);
+  box-shadow: 0 1.25rem 3rem rgb(0 0 0 / 48%), inset 0 0 2rem rgb(6 13 12 / 45%);
+  text-align: center;
+}
+
+.level-kicker {
+  margin: 0 0 0.6rem;
+  color: #a6a16c;
+  font: 600 0.68rem/1.4 Arial, sans-serif;
+  letter-spacing: 0.18em;
+}
+
+.level-card h2 {
+  margin: 0;
+  color: #e8ddb8;
+  font-size: clamp(1.45rem, 4vw, 2rem);
+  font-weight: 500;
+}
+
+.level-objective {
+  margin: 1rem 0 0;
+  color: #e7dfc5;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.level-instructions {
+  margin: 0.65rem 0 0;
+  color: #a8ada0;
+  font: 0.86rem/1.55 Arial, sans-serif;
+}
+
+.level-action {
+  min-width: 9.5rem;
+  margin-top: 1.25rem;
+  padding: 0.75rem 1.2rem;
+  border: 1px solid #c7b77e;
+  border-radius: 0.25rem;
+  background: linear-gradient(180deg, #75845e, #4a604c);
+  color: #f1e8c9;
+  cursor: pointer;
+  font: 600 0.82rem/1.2 Arial, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.level-action:hover {
+  background: linear-gradient(180deg, #87966b, #5c7559);
+}
+
+.level-action:focus-visible {
+  outline: 2px solid #e8ddb8;
+  outline-offset: 3px;
+}
+
 #game-canvas {
   position: relative;
   z-index: 2;
